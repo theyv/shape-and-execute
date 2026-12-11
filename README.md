@@ -47,16 +47,16 @@ to your note. Pick a task up later, in any session, with `/shape-and-execute con
 The first task in a repository also asks for its **Project Stakes**, six short lines: who uses
 the project and why, how much may break, how much old saved data and configs must keep working
 (optional), what matters now, what not to build (optional), and what to build it like. They
-live in `.tasks/repo/profile.md`; when a new version of the skill adds a line, `sae status`
-asks about it until you answer. Every worker builds to them and every reviewer judges the work
+live in `.tasks/repo/profile.md`. After an update, `sae status` asks about missing lines in
+profiles that use the template. To skip a line, add its label with an empty value. Every worker builds to them and every reviewer judges the work
 against them, so agents neither cut corners you care about nor overbuild what you do not need.
 Skip the question, and agents set the bar themselves from the repository.
 
 For a small change, take the **fast lane**: ask for it (for example "fast lane, please"), or
 accept it when the agent proposes it. The agent writes a short spec and the jobs itself, then
-stops once with a plain-words summary; your "ok" approves both and starts execution. It skips the
-planner, the spec, plan and job reviews, and the extra approvals. It keeps the spec, a fresh
-worker per job, the final review of the whole change and the task record.
+stops once with a short summary. Your "ok" approves both and starts execution. The fast lane
+skips the separate planner and, by default, keeps only the final review of the whole change.
+Each job still gets a fresh worker, and the task record keeps the spec and decisions.
 At the stop you can still ask for a review first. When the task turns out bigger, the agent
 proposes the full flow; it never switches lanes alone. In `sae`: `sae new "<title>" --fast`, or
 `sae set <task> lane=fast|full` before the plan is approved.
@@ -126,6 +126,12 @@ To see a demo, clone this repository and ask your agent to open the viewer
 
 ![The whole demo task in the viewer: 26 jobs from shape and plan through research, parallel implementation jobs with review and fix rounds, docs and validation, to the integration and finish. 19 jobs done, 3 running, 2.2M tokens, all on subagents.](docs/images/demo-task.webp)
 
+### Model routing for subagents
+
+Run `sae routing claude` or `sae routing codex` to see which model and effort to pass to
+a subagent for each phase and difficulty. It uses the project overrides and the balanced
+level by default. Choose another level with `--level economy` or `--level premium`.
+
 ### Fix routing in the viewer
 
 A fix inherits the harness from its writer’s latest dispatch. The orchestrator’s harness
@@ -176,8 +182,8 @@ decisions. For a task that fits one short session, a plain session is enough; sa
    `sae collect <task> <JOB>` reuses a passing record when the commit, clean worktree and ordered
    commands match. Otherwise it runs the commands. Use `--reverify` on collect to force a run.
    `sae` merges the jobs into one task branch and gates finish on the job and integration reviews.
-   When a review finding names a file that an earlier round named, its fix must diagnose the
-   shared cause. The next review round judges that diagnosis. The user merges the task branch.
+   When a review finding recurs in a file across rounds, its fix must check for a shared cause
+   and record the diagnosis. The next review round judges that diagnosis. The user merges the task branch.
 
 ### The seven problems and their fixes
 
