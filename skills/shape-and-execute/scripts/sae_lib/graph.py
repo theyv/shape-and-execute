@@ -460,14 +460,19 @@ def plan_lint(task: Task) -> tuple[list[str], list[str]]:
     return errors, warnings
 
 
-def gate_lints(task: Task, plan_too: bool = False) -> list[tuple[str, list[str], list[str]]]:
-    """(gate, errors, warnings) of each check `sae check` runs by phase; writes nothing.
-    `plan_too`: the combined approval of spec and plan ([APPROVE-BOTH]) checks a task in shaping
-    as the spec lint plus the full plan-phase lint, which `sae check` runs only from planning.
+def gate_lints(task: Task, plan_too: bool | None = None) -> list[tuple[str, list[str], list[str]]]:
+    """(gate, errors, warnings) of each check by phase; writes nothing. In shaping, `plan_too`
+    adds the full plan-phase lint to the spec lint. An approval passes it: True for spec and plan
+    together ([APPROVE-BOTH]), False for the spec alone. None (`sae check`, a due review) follows
+    the lane: the fast lane writes its jobs in shaping and approves both at once, so its check
+    adds the plan lint once the spec lint is clean, with or without jobs, and a spec that no job
+    covers fails before the one stop. The full flow checks the plan from planning.
     Each gate keeps its own counts for its `<gate>.checked` event."""
     if task.phase != "shaping":
         return [("plan", *plan_lint(task))]
     _, errors, warnings = requirement_ids(task)
+    if plan_too is None:
+        plan_too = lane_of(task.settings) == "fast" and not errors
     return [("spec", errors, warnings), *([("plan", *plan_lint(task))] if plan_too else [])]
 
 
@@ -478,7 +483,7 @@ def merged_lints(gates: list[tuple[str, list[str], list[str]]]) -> tuple[list[st
             list(dict.fromkeys(w for _, _, warnings in gates for w in warnings)))
 
 
-def check_lint(task: Task, plan_too: bool = False) -> tuple[list[str], list[str]]:
+def check_lint(task: Task, plan_too: bool | None = None) -> tuple[list[str], list[str]]:
     """(errors, warnings) of `sae check` by phase: see `gate_lints`."""
     return merged_lints(gate_lints(task, plan_too))
 
@@ -515,7 +520,7 @@ def add_due_review(task: Task, review_id: str) -> None:
     add_generated_job(task, review_id, "review", [], None, target, f"{target} review is a review point")
 
 
-def run_check(task: Task, write: bool = True, plan_too: bool = False) -> tuple[list[str], list[str], list[str]]:
+def run_check(task: Task, write: bool = True, plan_too: bool | None = None) -> tuple[list[str], list[str], list[str]]:
     """Lints by phase. Returns (errors, warnings, due spec or plan reviews). With `write` (sae
     approve) it also logs the check and adds the due reviews; `sae check` passes False.
     `plan_too`: see `gate_lints`; each gate logs its own check event."""
