@@ -237,3 +237,232 @@ class StatePathTests(ViewerServerCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# Exercise the real event handlers and capture the requests for the local viewer server.
+FIX_CONTROL_JS = r"""
+const vm = require("vm"), fs = require("fs");
+const listeners = {}, nodes = {}, calls = [];
+const element = () => ({innerHTML: "", hidden: true, style: {}, focus() {}, remove() {}, setAttribute() {},
+  querySelector() { return element() }, querySelectorAll() { return [] }});
+const ctx = {console, setInterval() {}, addEventListener() {}, innerHeight: 900, innerWidth: 1200,
+  localStorage: {getItem() { return null }, setItem() {}},
+  document: {body: {appendChild(node) { nodes[".ovm"] = node }},
+    querySelector(selector) { return nodes[selector] || (nodes[selector] = element()) },
+    querySelectorAll() { return [] }, createElement: element,
+    addEventListener(type, fn) { (listeners[type] || (listeners[type] = [])).push(fn) }}};
+ctx.window = ctx; vm.createContext(ctx);
+for (const file of process.argv.slice(2, 5)) vm.runInContext(fs.readFileSync(file, "utf8"), ctx);
+ctx.DATA = JSON.parse(fs.readFileSync(process.argv[5], "utf8"));
+const {task, settings, job, actions} = ctx.DATA;
+vm.runInContext(`
+  S.repo = DATA.repo; S.task = DATA.task.state.task.id; TASKS[S.task] = DATA.task;
+  SX.cur = {key: S.repo + "|" + S.task, proj: DATA.settings, task: DATA.settings};
+  sxLoad = render = renderMain = note = () => {}; loadTask = done => { if (done) done() };
+  api = (path, done) => done(DATA.settings, "");
+`, ctx);
+ctx.post = (route, body) => {
+  calls.push({route, body});
+  let rule = body.clear ? null : Object.fromEntries(
+    ["harness", "model", "effort"].filter(k => body[k]).map(k => [k, body[k]]));
+  return Promise.resolve({ok: true, result: {rule}});
+};
+function event(type, dataset, value) {
+  const button = {dataset, value, getBoundingClientRect: () => ({left: 100, bottom: 200}),
+    closest: selector => selector === "[data-act]" || (job && selector === ".ovm") ? button : null};
+  for (const listener of listeners[type]) listener({target: button, stopPropagation() {}, preventDefault() {}});
+}
+if (job) event("click", {act: "ovr", id: job});
+const before = job ? nodes[".ovm"].innerHTML : vm.runInContext(
+  'Object.fromEntries(["task", "project", "global"].map(scope => [scope, sxDefaults(scope)]))', ctx);
+(async () => {
+  for (const {type, dataset, value} of actions) {
+    event(type, dataset, value);
+    await vm.runInContext("SX.q", ctx);
+  }
+  const surfaces = vm.runInContext('({graph: graph(T()).svg, next: nextUp(T()), bypass: sxBypass(T())})', ctx);
+  console.log(JSON.stringify({before, calls, surfaces}));
+})().catch(err => { console.error(err); process.exitCode = 1 });
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "node runs the viewer scripts")
+class FixControlsTests(ViewerServerCase, ReviewFlowCase):
+    def open_viewer(self, sb, task):
+        self.viewer = self.view(sb, task)
+        self.token_value = self.token(self.viewer["port"])
+
+    def viewer_data(self, path, task):
+        port, repo = self.viewer["port"], self.viewer["repo"]
+        code, result, _ = request(port, "GET", f"/api/{path}?repo={repo}&task={task}")
+        self.assertEqual(code, 200, result)
+        return result
+
+    def controls(self, task, job=None, actions=()):
+        repo = self.viewer["repo"]
+        data = {"repo": repo, "task": self.viewer_data("task", task),
+                "settings": self.viewer_data("settings", task), "job": job, "actions": actions}
+        return run_node(FIX_CONTROL_JS, "app.js", "task-views.js", "settings.js", data=data)
+
+    def save(self, request_data):
+        code, result, _ = self.post(self.viewer["port"], request_data["route"], request_data["body"], self.token_value)
+        self.assertEqual((code, result["ok"]), (200, True), result)
+        return result["result"]
+
+    def click(self, act, key, value=None):
+        return {"type": "click", "dataset": {"act": act, "k": key, "v": value}}
+
+    def change(self, act, key, value):
+        return {"type": "change", "dataset": {"act": act, "k": key}, "value": value}
+
+    def test_fix_provider_settings_save_at_each_scope_and_reset(self):
+        sb = self.sandbox()
+        task = sb.new_task("Existing", "existing")
+        self.open_viewer(sb, task)
+        out = self.controls(task, actions=[
+            self.click("sxv", "global|fixer", "codex"), self.click("sxg", "save"),
+        ])
+        for scope, html in out["before"].items():
+            self.assertLess(html.index("Review provider"), html.index("Fix provider"))
+            self.assertIn(f'aria-checked="true" data-act="sxv" data-k="{scope}|fixer" data-v="inherit-job"', html)
+        self.assertEqual(len(out["calls"]), 1)
+        self.assertEqual(out["calls"][0]["route"], "global")
+        self.save(out["calls"][0])
+        sb.new_task("Global", "from-global")
+        self.assertEqual(sb.json("status", "from-global")["settings"]["fix_provider"], "codex")
+
+        out = self.controls(task, actions=[self.click("sxv", "project|fixer", "claude")])
+        self.assertIn('aria-checked="true" data-act="sxv" data-k="project|fixer" data-v="codex"', out["before"]["project"])
+        self.assertIn('aria-checked="true" data-act="sxv" data-k="task|fixer" data-v="inherit-job"', out["before"]["task"])
+        self.save(out["calls"][0])
+        sb.new_task("Project", "from-project")
+        self.assertEqual(sb.json("status", "from-project")["settings"]["fix_provider"], "claude")
+
+        out = self.controls(task, actions=[self.click("sxv", "task|fixer", "codex")])
+        self.assertEqual(self.save(out["calls"][0])["settings"]["fix_provider"], "codex")
+        out = self.controls(task, actions=[self.click("sxv", "task|fixer", "inherit-job")])
+        self.assertEqual(self.save(out["calls"][0])["settings"]["fix_provider"], "inherit-job")
+        self.assertEqual(sb.events(task)[-1]["by"], "viewer")
+        out = self.controls(task, actions=[self.click("sxr", "task|d|fixer")])
+        self.assertIn('data-k="task|d|fixer"', out["before"]["task"])
+        self.assertEqual(self.save(out["calls"][0])["settings"]["fix_provider"], "claude")
+
+        out = self.controls(task, actions=[self.click("sxr", "project|d|fixer")])
+        self.assertIn('data-k="project|d|fixer"', out["before"]["project"])
+        self.save(out["calls"][0])
+        sb.new_task("Reset", "after-reset")
+        self.assertEqual(sb.json("status", "after-reset")["settings"]["fix_provider"], "codex")
+        self.assertEqual(sb.json("status", "existing")["settings"]["fix_provider"], "claude")
+
+    def rule_action(self, task, job, action, **expected):
+        out = self.controls(task, job, [action])
+        self.assertEqual(len(out["calls"]), 1, out)
+        write = out["calls"][0]
+        self.assertEqual(write["route"], "override")
+        self.assertEqual({k: v for k, v in write["body"].items() if k not in ("repo", "task")},
+                         {"fixes": True, "job": "WRITER", **expected})
+        saved = self.save(write)
+        self.assertEqual(saved["key"], "WRITER")
+        if expected.get("clear"):
+            self.assertIsNone(saved["rule"])
+        else:
+            self.assertEqual(saved["rule"]["by"], "viewer")
+            self.assertEqual({k: v for k, v in saved["rule"].items() if k not in ("at", "by")}, expected)
+        return out["before"]
+
+    def test_writer_and_review_share_one_rule_with_independent_optional_pins(self):
+        sb = self.sandbox(points=["all-jobs"])
+        task = self.planned(sb, "fix-controls", [
+            ("WRITER", "implementation", "", []),
+            ("FIX", "implementation", "", ["--fix-of", "WRITER"]),
+            ("OTHER", "implementation", "", []),
+        ])
+        sb.sae("job", "override", task, "WRITER", "--model", "c-mid", "--effort", "medium")
+        sb.sae("job", "override", task, "WRITER", "--review", "--model", "c-big", "--effort", "high")
+        self.open_viewer(sb, task)
+        data = self.viewer_data("task", task)
+        self.assertEqual(data["fix_writers"]["REVIEW-WRITER"], "WRITER")
+        self.assertEqual(data["fix_rules"]["WRITER"]["fallback"]["source"], "orchestrator")
+        self.run_writer(sb, task, task, "WRITER")
+        data = self.viewer_data("task", task)
+        self.assertEqual(data["fix_rules"]["WRITER"]["fallback"]["source"], "writer-attempt")
+        self.assertEqual(data["state"]["jobs"]["WRITER"]["status"], "done")
+        body = self.rule_action(task, "WRITER", self.click("ofh", "WRITER", "codex"), harness="codex")
+        self.assertIn('Fixes of <span class="mono">WRITER</span>', body)
+        self.assertIn("inherited from WRITER attempt 1", body)
+        self.assertNotIn('data-act="ovs"', body)
+        data = self.viewer_data("task", task)
+        self.assertEqual(data["routing"]["FIX"]["harness"], "codex")
+        self.assertIn("FIX", data["status"]["bypass"])
+        surfaces = self.controls(task)["surfaces"]
+        self.assertIn("no approvals): FIX", surfaces["bypass"])
+        self.assertIn('data-act="ovr" data-id="WRITER"', surfaces["graph"])
+        self.assertIn('data-act="ovr" data-id="REVIEW-WRITER"', surfaces["graph"])
+        self.assertEqual(data["state"]["jobs"]["FIX"]["attempts"], [])
+
+        review = "REVIEW-WRITER"
+        body = self.rule_action(task, review, self.change("ofp", "effort", "ultra"), harness="codex", effort="ultra")
+        self.assertIn('data-act="ovs"', body)
+        self.assertEqual(body.count(">From routing table</option>"), 2)
+        self.assertIn('value="ultra"', body)
+        out = self.controls(task, actions=[
+            self.change("sxs", "task|routing.codex.execution.balanced.normal", "lite|medium"),
+        ])
+        self.save(out["calls"][0])
+        data = self.viewer_data("task", task)
+        fix = next(entry for entry in data["next"]["ready"] if entry["id"] == "FIX")
+        self.assertEqual(fix["routing_error"], data["routing"]["FIX"]["error"])
+        self.assertIn("lite does not accept effort 'ultra'", fix["routing_error"])
+        self.assertIn("OTHER", [entry["id"] for entry in data["next"]["ready"]])
+        rendered = self.controls(task)["surfaces"]["next"]
+        self.assertIn("lite does not accept effort &#39;ultra&#39;", rendered)
+        self.assertIn(">OTHER<", rendered)
+        self.rule_action(task, review, self.change("ofp", "model", "lite"), harness="codex", model="lite")
+        body = self.rule_action(task, "WRITER", self.change("ofp", "effort", "medium"),
+                                harness="codex", model="lite", effort="medium")
+        self.assertNotIn('value="ultra"', body)
+        self.rule_action(task, review, self.click("ofh", "WRITER", "claude"), harness="claude")
+        body = self.rule_action(task, "WRITER", self.change("ofp", "model", "c-big"), harness="claude", model="c-big")
+        self.assertIn('value="c-big"', body)
+        self.assertNotIn('value="lite"', body)
+        self.rule_action(task, review, self.change("ofp", "effort", "medium"),
+                         harness="claude", model="c-big", effort="medium")
+
+        provider = self.controls(task, actions=[self.click("sxv", "task|fixer", "codex")])
+        self.save(provider["calls"][0])
+        self.rule_action(task, review, self.click("ofh", "WRITER", ""), clear=True)
+        for job in ("WRITER", review):
+            self.assertIn("Codex · Task Fix provider", self.controls(task, job)["before"])
+        data = self.viewer_data("task", task)
+        self.assertEqual(data["routing"]["FIX"]["harness"], "codex")
+        self.assertEqual(data["state"]["jobs"]["WRITER"]["attempts"][-1]["model"], "c-mid")
+        self.assertEqual((data["routing"][review]["model"], data["routing"][review]["effort"]), ("c-big", "high"))
+        self.rule_action(task, "WRITER", self.click("ofh", "WRITER", "codex"), harness="codex")
+        self.rule_action(task, "WRITER", self.click("ofh", "WRITER", ""), clear=True)
+        self.assertIn("Codex · Task Fix provider", self.controls(task, review)["before"])
+
+    def test_viewer_edits_are_identified_by_cli_and_attempt_history(self):
+        sb = self.sandbox()
+        task = self.planned(sb, "fix-actor", [
+            ("OVER", "implementation", "", []), ("TABLE", "implementation", "", []),
+        ])
+        self.open_viewer(sb, task)
+        out = self.controls(task, "OVER", [self.change("ovs", "", "claude|c-small|medium")])
+        self.save(out["calls"][0])
+        out = self.controls(task, actions=[self.change("sxs", "task|routing.claude.execution.balanced.normal", "L4")])
+        self.save(out["calls"][0])
+        expected = {"OVER": ("c-small", "job override OVER"),
+                    "TABLE": ("c-big", "routing.claude.tables.execution.balanced.normal")}
+        ready = sb.sae("next", task).stdout
+        for job, (model, setting) in expected.items():
+            label = f"model, effort from viewer ({setting})"
+            self.assertIn(label, ready)
+            dispatched = sb.sae("dispatch", task, job).stdout
+            self.assertIn(label, dispatched)
+            self.assertIn(f"MODEL: {model}", dispatched)
+            attempt = sb.state(task)["jobs"][job]["attempts"][-1]
+            self.assertEqual(attempt["model"], model)
+            origin = attempt["provenance"]["model"]
+            edited = origin.get("via", [origin])[0]
+            self.assertEqual(edited["by"], "viewer")
+            self.assertEqual(edited["setting"], "overrides.OVER.model" if job == "OVER" else setting)

@@ -14,18 +14,20 @@ var dead=t=>/^(done|abandoned)$/.test(t.state.task.phase),
  // reviews that sae will add, drawn in their final place; spec and plan reviews sit with the shaping chips
  planned=t=>(t.planned_reviews||[]).filter(p=>!own(JS(t),p.id)),
  PLo=(t,id)=>planned(t).find(p=>p.id===id),
- RT=(t,id)=>{var r=own(t.routing||{},id);return r&&!r.error?r:null},
+ RT=(t,id)=>{var r=own(t.routing||{},id);return r&&(!r.error||r.fix)?r:null},
  // a model's color by its entry; an exact Codex version (cx-2-core) takes its family's color (core)
  mcol=(t,h,m)=>{var L=(t.models||{})[h]||[];return modelColor(t.models,h,L.some(x=>x.model===m)?m:((L.find(x=>x.family&&String(m).endsWith("-"+x.model))||{}).model||m))},
  // model · effort of a node: the last attempt, else what routing (or an override) will give
  modelOf=(t,id)=>{var j=JO(t,id),a=j&&lastA(j),r=RT(t,id),p=PLo(t,id);
   if(a&&a.model)return{h:a.harness||"",m:a.model,e:a.effort||"",ran:1};   // attempts of old tasks may lack the effort
-  if(r)return{h:r.harness,m:r.model_entry||r.model,e:r.effort||"",ovr:r.override,routed:r.routed,tier:r.tier,src:r.source};
+  if(r)return{h:r.harness,m:r.model_entry||r.model||"unavailable",e:r.effort||"",ovr:r.override,routed:r.routed,tier:r.tier,src:r.source};
   return p&&p.model?{h:p.harness,m:p.model,e:p.effort||""}:null},
  // colored words for tooltips and lists (the same palette as the routing panel)
  mwords=(t,x)=>x?'<span class="w"><span class="wm" style="--mc:'+mcol(t,x.h,x.m)+'">'+esc(x.m)+"</span>"+(x.e?"<i> · </i>"+effortWord(x.e):"")+"</span>":"–",
  srcText=x=>!x?"":x.ovr?"override":x.ran?"":[x.tier&&"tier "+x.tier,x.src&&x.src!=="global"&&x.src].filter(Boolean).join(", "),
  canOvr=(t,id)=>!dead(t)&&(!!PLo(t,id)||t.planned_planner===id||(JO(t,id)||{}).status==="pending"),
+ fixWriter=(t,id)=>own(t.fix_writers||{},id),
+ canFixOvr=(t,id)=>!dead(t)&&!!fixWriter(t,id),
  // the review of a job, existing or planned: its id and model
  reviewOf=(t,id)=>{var rs=reviewsOf(t,id),k=rs.length?rs[rs.length-1]:"REVIEW-"+id;return{id:k,m:modelOf(t,k)}},
  cap1=s=>String(s||"").replace(/^./,c=>c.toUpperCase()),
@@ -141,12 +143,18 @@ function rowTip(t,r,x,card){var p=PLo(t,r.id),m=card&&markOf(t,card),
     (m&&m.forced&&m.reviewed?"\nForced by settings: "+m.reason+".":"")+(canOvr(t,r.id)?"\nClick the model to change it.":""):"")+(r.accReason?"\n"+(r.accWhy||"Merged despite changes required")+": "+r.accReason:"")}
 
 // model · effort, right-aligned at xr; a button when it can change ([JOB-MODEL-OVERRIDE])
-function mlab(t,id,x,xr,y,room,compact){if(!x)return"";var ed=canOvr(t,id),ov=x.ovr?(compact?" *":" · override"):"",suf=(x.e?" · "+x.e:"")+ov,
+function mlab(t,id,x,xr,y,room,compact){var fix=canFixOvr(t,id),regular=canOvr(t,id);
+  if(!x){
+    if(!fix)return"";
+    return '<g class="ml ed"'+ovrAction(id,"Fix routing for "+id)+'><rect class="hit" x="'+(xr-72)+'" y="'+(y-13)+
+     '" width="76" height="18" rx="3"/><text class="nm" x="'+xr+'" y="'+y+'" text-anchor="end">Fix routing</text></g>'
+  }
+  var ed=regular||fix,ov=x.ovr?(compact?" *":" · override"):"",suf=(x.e?" · "+x.e:"")+ov,
    mt=trunc(x.m,Math.max(3,Math.floor(room/GC.CM)-suf.length)),w=Math.round((mt.length+suf.length)*GC.CM),
    lab='<tspan class="tm" style="--mc:'+mcol(t,x.h,x.m)+'">'+esc(mt)+"</tspan>"+(x.e?'<tspan> · </tspan><tspan class="te'+(x.e==="ultra"?" u":"")+'" style="--ec:'+effortColor(x.e)+'">'+esc(x.e)+"</tspan>":"")+(ov?'<tspan class="to">'+ov+'</tspan>':""),
-   tip=x.ovr?"<b>Override for this job.</b><br>"+esc(x.h)+" · "+mwords(t,x)+(x.routed?"<br>Routing would pick "+esc(x.routed.harness)+" · "+mwords(t,{h:x.routed.harness,m:x.routed.model_entry,e:x.routed.effort}):"")+(ed?"<br>Click to change or clear it.":""):
-    "<b>"+(x.ran?"Last attempt":x.next?"Routing of the next round":"Routing")+"</b>: "+esc(x.h)+" · "+mwords(t,x)+(srcText(x)?' <span class="mut">('+esc(srcText(x))+")</span>":"")+(ed?"<br>Click to run it on another model.":"");
-  return'<g class="ml'+(ed?" ed":"")+'"'+(ed?' data-act="ovr" data-id="'+esc(id)+'" tabindex="0" role="button" aria-haspopup="dialog" aria-label="'+esc("Model of "+id+": "+[x.h,x.m,x.e].join(" · ")+(x.ovr?", override":"")+". Change")+'"':"")+' data-tiph="'+esc(tip)+'">'+
+   tip=x.ovr?"<b>Override for this job.</b><br>"+esc(x.h)+" · "+mwords(t,x)+(x.routed?"<br>Routing would pick "+esc(x.routed.harness)+" · "+mwords(t,{h:x.routed.harness,m:x.routed.model_entry,e:x.routed.effort}):"")+(regular?"<br>Click to change or clear it.":fix?"<br>Click to change fix routing.":""):
+    "<b>"+(x.ran?"Last attempt":x.next?"Routing of the next round":"Routing")+"</b>: "+esc(x.h)+" · "+mwords(t,x)+(srcText(x)?' <span class="mut">('+esc(srcText(x))+")</span>":"")+(regular?"<br>Click to run it on another model.":fix?"<br>Click to change fix routing.":"");
+  return'<g class="ml'+(ed?" ed":"")+'"'+(ed?ovrAction(id,"Model of "+id+": "+[x.h,x.m,x.e].join(" · ")+(x.ovr?", override":"")+(regular?". Change":". Change fix routing")):"")+' data-tiph="'+esc(tip)+'">'+
    '<rect class="hit" x="'+(xr-w-4)+'" y="'+(y-13)+'" width="'+(w+8)+'" height="18" rx="3"/><text class="nm" x="'+xr+'" y="'+y+'" text-anchor="end">'+lab+"</text></g>"}
 
 // the verdict badge of a card with review rows: pass (in which round), changes required while no fix runs, accepted
@@ -333,7 +341,7 @@ function cardSvg(t,c,at){var NW=GC.NW,HH=c.hh,o=[],sel=c.job&&S.job===c.job,
    (c.bar?'<rect class="nbar" x="1" y="8" width="2" height="'+(HH-16)+'"/>':""));
   o.push('<text class="nid" x="10" y="21">'+esc(trunc(c.title,idRoom))+"</text>"+(c.merged?'<text x="'+(NW-sp[1]-24)+'" y="21">✓</text>':"")+sp[0]);
   o.push('<text class="nk" x="10" y="40">'+esc(sub)+"</text>"+(c.tk?'<text class="tk" x="'+(NW-10)+'" y="40" text-anchor="end">'+esc(c.tk)+"</text>":""));
-  o.push(v[0]+(l3?'<text class="n3" x="10" y="58">'+esc(l3)+"</text>":"")+(c.x?mlab(t,c.xid,c.x,NW-12,58,xRoom):c.r3?'<text class="n3" x="'+(NW-12)+'" y="58" text-anchor="end">'+esc(c.r3)+"</text>":""));
+  o.push(v[0]+(l3?'<text class="n3" x="10" y="58">'+esc(l3)+"</text>":"")+((c.x||canFixOvr(t,c.xid))?mlab(t,c.xid,c.x,NW-12,58,xRoom):c.r3?'<text class="n3" x="'+(NW-12)+'" y="58" text-anchor="end">'+esc(c.r3)+"</text>":""));
   if(c.mark||c.hold||c.rx)o.push(marks(t,c));
   if(c.rows.length){o.push('<line class="sep" x1="8" x2="'+(NW-8)+'" y1="'+(HH+2)+'" y2="'+(HH+2)+'"/>');
     c.rows.forEach((r,i)=>o.push(rowSvg(t,r,HH+GC.RS-2+i*GC.RH,c)))}
@@ -506,11 +514,11 @@ TAB.plan=t=>{var js=JS(t),g=graph(t),ch=g.ch,n=o=>Object.keys(o).length,
   return out+(dd.length?sec("Documents",docs("d:",dd,t.files)):"")};
 // [VIEWER-NEXT-UP]: the ready list of `sae next` (the server runs the same code), running jobs, holds
 function nextUp(t){var nx=t.next;if(!nx)return"";if(nx.error)return sec("Next up",box([line('<span class="err">'+esc(nx.error)+"</span>")]));
-  var rt=r=>({h:r.harness,m:r.model_entry||r.model,e:r.effort,ovr:r.override,tier:r.tier,src:r.source}),rows=[],
+  var rt=r=>({h:r.harness,m:r.model_entry||r.model||"unavailable",e:r.effort,ovr:r.override,tier:r.tier,src:r.source}),rows=[],
    hs=(nx.holds||[]).filter(h=>!(nx.holds_active||[]).includes(h.job));
   (nx.ready||[]).forEach(r=>{var x=r.routing?rt(r.routing):null;
     rows.push(row("fx",pill("ready"),J(r.id)+' <span class="ink2">'+esc(r.kind+(r.difficulty?" · "+r.difficulty:""))+"</span>",holdBtn(t,r.id),
-     (x?esc(x.h)+" · "+mwords(t,x)+(srcText(x)?' <span class="mut">('+esc(srcText(x))+")</span>":""):esc(r.model||""))+(r.workspace?' <span class="mut">· '+esc(r.workspace)+"</span>":"")+(r.blocked?'<br><span class="mut">waits: '+esc(r.blocked)+"</span>":"")+(reviewFlagControl(t,r.id)?"<br>"+reviewFlagControl(t,r.id):"")))});
+     (x?esc(x.h)+" · "+mwords(t,x)+(srcText(x)?' <span class="mut">('+esc(srcText(x))+")</span>":""):esc(r.model||""))+(r.workspace?' <span class="mut">· '+esc(r.workspace)+"</span>":"")+(r.routing_error?'<br><span class="err">'+esc(r.routing_error)+"</span>":"")+(r.blocked?'<br><span class="mut">waits: '+esc(r.blocked)+"</span>":"")+(reviewFlagControl(t,r.id)?"<br>"+reviewFlagControl(t,r.id):"")))});
   (nx.running||[]).forEach(r=>{var x=modelOf(t,r.id);rows.push(row("fx",pill("running"),J(r.id)+sp(stale(t,r.id)),holdBtn(t,r.id),(x?esc(x.h)+" · "+mwords(t,x):"")+(reviewFlagControl(t,r.id)?"<br>"+reviewFlagControl(t,r.id):"")))});
   var h=sec("Next up",box(rows,(nx.holds_active||[]).length?"Nothing starts: a hold is active.":"No job is ready."),nx.slots?esc(nx.slots):"");
   if(hs.length)h+=sec("Holds",box(hs.map(x=>row("",'<span class="tag">⏸ hold</span>',"after "+J(x.job)+(x.reason?' <span class="ink2">— '+esc(x.reason)+"</span>":""),holdBtn(t,x.job),"Active once "+esc(x.job)+" is done; then nothing new starts."))));
@@ -521,19 +529,76 @@ function nextUp(t){var nx=t.next;if(!nx)return"";if(nx.error)return sec("Next up
 var NOTE=null,OVR=null,
  note=(text,err)=>{NOTE={task:S.task,text:text,err:!!err};render()},
  ovrClose=f=>{var m=$(".ovm");if(m)m.remove();var o=OVR;OVR=null;if(f&&o)refocus(D,o.k)},
+ ovrAction=(id,label)=>' data-act="ovr" data-id="'+esc(id)+'" tabindex="0" role="button" aria-haspopup="dialog" aria-label="'+esc(label)+'"',
  // a planned review of a job is overridden as "<job> --review"; a next integration round by its override key
  // (REVIEW-INTEGRATION: every round); the others, the planned planner too, by their own ID
  ovrBody=(t,id)=>{var p=PLo(t,id);return p&&!/^(spec|plan|integration)$/.test(p.target)?{job:p.target,review:true}:{job:p&&p.key||id}};
+function ovrFixFields(t,writer,rule){
+  var {fallback}=t.fix_rules[writer], h=rule&&rule.harness||"", models=((t.models||{})[h]||[]).filter(m=>m.enabled!==false),
+   pinned=rule&&rule.model, model=models.find(m=>m.model===pinned), efforts=sxEff(pinned?(model?[model]:[]):models),
+   provider=sxSeg("ofh",writer,[["","Default"],...Object.entries(SXHN)],h,false,"Harness for fixes of "+writer),
+   select=(k,label,options)=>{var cur=rule[k]||"",opts=sxOpt("",cur,"From routing table");
+     if(cur&&!options.includes(cur))opts+=sxOpt(cur,cur,cur+" (unavailable)");
+     return '<label class="ink2">'+label+'<select data-act="ofp" data-k="'+k+'">'+opts+options.map(v=>sxOpt(v,cur,v)).join("")+"</select></label>"};
+  return provider+(h?'<div class="ofpins">'+select("model","Model",models.map(m=>m.model))+select("effort","Effort",efforts)+"</div>":
+    '<div class="mut">'+(fallback?esc(SXHN[fallback.harness]+" · "+fallback.label):"Default harness unavailable.")+"</div>")
+}
+function ovrFixSave(control){
+  var o=OVR,t=o&&o.repo===S.repo&&o.task===S.task?T():null;
+  if(!t||!canFixOvr(t,o.id))return;
+  var writer=fixWriter(t,o.id), saved=o.rule||{}, fields=$(".ovm .ofx"), status=$(".ovm .ofm"), key=fkey(control),
+   changingHarness=control.dataset.act==="ofh", harness=changingHarness?control.dataset.v:saved.harness;
+  if(fields.disabled||(changingHarness&&harness===(saved.harness||""))||(!changingHarness&&!harness))return;
+  var body={repo:o.repo,task:o.task,job:writer,fixes:true};
+  if(harness){
+    body.harness=harness;
+    if(!changingHarness){
+      var model=control.dataset.k==="model"?control.value:saved.model,
+       effort=control.dataset.k==="effort"?control.value:saved.effort;
+      if(model)body.model=model;
+      if(effort&&(control.dataset.k!=="model"||!model||sxOk(t.models,harness,model,effort)))body.effort=effort;
+    }
+  }else body.clear=true;
+  fields.disabled=true;status.textContent="Saving…";status.className="om ofm";
+  return post("override",body).then(r=>{
+    var current=o.repo===S.repo&&o.task===S.task?T():null;
+    function finish(){
+      if(OVR!==o||o.repo!==S.repo||o.task!==S.task)return;
+      var latest=T(), data=latest&&own(latest.fix_rules||{},writer)?latest:t;
+      fields.innerHTML=ovrFixFields(data,writer,o.rule);fields.disabled=false;refocus(fields,key);
+      status.textContent=r.ok?"Saved. Applies from the next dispatch.":(r.error||"Not saved.").split("\n")[0];
+      status.className="om ofm"+(r.ok?"":" err");
+      ovrPlace($(".ovm"),o.anchor);
+    }
+    if(r.ok){
+      o.rule=r.result.rule;
+      if(current){
+        var item=own(current.fix_rules||{},writer);
+        if(item)item.rule=o.rule;
+        if(body.clear)return loadTask(finish);
+        loadTask();
+      }
+    }
+    finish();
+  })
+}
+function ovrPlace(m,r){
+  m.style.top=Math.max(8,Math.min(r.bottom+6,W.innerHeight-m.offsetHeight-8))+"px";
+  m.style.left=Math.max(8,Math.min(r.left,W.innerWidth-m.offsetWidth-8))+"px";
+}
 function ovrOpen(btn){var t=T(),id=btn.dataset.id;if(!t)return;ovrClose();var x=modelOf(t,id),ms=t.models||{},cur=x&&x.ovr?[x.h,x.m,x.e].join("|"):"",
+   writer=canFixOvr(t,id)?fixWriter(t,id):null, regular=canOvr(t,id),
    opts=Object.keys(ms).map(h=>(ms[h]||[]).filter(m=>m.enabled!==false).map(m=>'<optgroup label="'+esc(h+" · "+m.model)+'">'+(m.efforts||[]).map(e=>{var v=[h,m.model,e].join("|");return'<option value="'+esc(v)+'"'+(v===cur?" selected":"")+">"+esc(m.model+" · "+e)+"</option>"}).join("")+"</optgroup>").join("")).join(""),
    r=btn.getBoundingClientRect(),m=D.createElement("div");
-  OVR={id:id,k:fkey(btn),repo:S.repo,task:S.task};m.className="ovm";m.setAttribute("role","dialog");m.setAttribute("aria-label","Model of "+id);
+  OVR={id:id,k:fkey(btn),repo:S.repo,task:S.task,anchor:r,rule:writer?t.fix_rules[writer].rule:null};m.className="ovm";m.setAttribute("role","dialog");m.setAttribute("aria-label","Model of "+id);
   m.innerHTML='<div class="oh"><b class="mono">'+esc(id)+'</b><button class="btn ic sm" data-act="oclose" aria-label="Close">✕</button></div>'+
    '<div class="ink2">'+(x?(x.ovr?"Override: ":"Now: ")+esc(x.h)+" · "+mwords(t,x):"No model yet.")+(x&&x.routed?'<br><span class="mut">Routing: '+esc(x.routed.harness)+" · </span>"+mwords(t,{h:x.routed.harness,m:x.routed.model_entry,e:x.routed.effort}):"")+"</div>"+
-   '<label class="ink2">Run it on<select data-act="ovs" aria-label="Model and effort for '+esc(id)+'"><option value=""'+(cur?"":" selected")+">routing (no override)</option>"+opts+"</select></label>"+
-   '<div class="mut">Applies from the next dispatch. The server runs <span class="mono">sae job override</span>.</div><div class="om" role="status"></div>';
-  D.body.appendChild(m);m.style.top=Math.min(r.bottom+6,W.innerHeight-m.offsetHeight-8)+"px";m.style.left=Math.max(8,Math.min(r.left,W.innerWidth-m.offsetWidth-8))+"px";
-  m.querySelector("select").focus()}
+   (regular?'<label class="ink2">Run it on<select data-act="ovs" aria-label="Model and effort for '+esc(id)+'"><option value=""'+(cur?"":" selected")+">routing (no override)</option>"+opts+"</select></label>"+
+   '<div class="mut">Applies from the next dispatch. The server runs <span class="mono">sae job override</span>.</div><div class="om" role="status"></div>':"")+
+   (writer?'<div class="ofs"><b>Fixes of '+code(writer)+'</b><fieldset class="ofx" aria-label="Fix routing">'+ovrFixFields(t,writer,OVR.rule)+
+    '</fieldset><div class="om ofm" role="status"></div></div>':"");
+  D.body.appendChild(m);ovrPlace(m,r);
+  (m.querySelector(regular?'[data-act="ovs"]':'[data-act="ofh"][aria-checked="true"]')||m.querySelector('[data-act="oclose"]')).focus()}
 function ovrSave(sel){var o=OVR,t=o&&o.repo===S.repo&&o.task===S.task?T():null,v=sel.value.split("|"),om=$(".ovm .om");if(!t)return;sel.disabled=true;om.textContent="Saving…";
   post("override",Object.assign({repo:o.repo,task:o.task},ovrBody(t,o.id),v[0]?{harness:v[0],model:v[1],effort:v[2]}:{clear:true})).then(r=>{
     if(!r.ok){sel.disabled=false;om.textContent=(r.error||"Not saved.").split("\n")[0];om.className="om err";return}
@@ -545,10 +610,12 @@ function reviewFlagSet(btn){var id=btn.dataset.id;btn.disabled=true;
 D.addEventListener("click",ev=>{var e=ev.target.closest("[data-act]"),a=e&&e.dataset.act;
   if(ev.target.closest(".ovm"))ev.stopPropagation();else if(OVR&&a!=="ovr")ovrClose();
   if(a==="ovr"){ev.stopPropagation();if(OVR&&OVR.id===e.dataset.id)ovrClose(true);else ovrOpen(e)}
+  else if(a==="ofh")ovrFixSave(e);
   else if(a==="oclose")ovrClose(true);
   else if(a==="review-flag")reviewFlagSet(e);
   else if(a==="hold")holdSet(e)},true);
-D.addEventListener("change",ev=>{if(ev.target.dataset&&ev.target.dataset.act==="ovs")ovrSave(ev.target)});
+D.addEventListener("change",ev=>{var a=ev.target.dataset&&ev.target.dataset.act;
+  if(a==="ovs")ovrSave(ev.target);else if(a==="ofp")ovrFixSave(ev.target)});
 D.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&OVR){ev.stopPropagation();ovrClose(true)}},true);
 function jobOrder(t){var js=JS(t),ids=Object.keys(js),lay={},kids={},base=[],out=[],seen={},
    att=id=>{var j=js[id],p=j.fix_of||((/^(review|decision)$/.test(j.kind)||/^INTEGRATE-/.test(id))&&j.target);return p&&js[p]&&p!==id?p:null},

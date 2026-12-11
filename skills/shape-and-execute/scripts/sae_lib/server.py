@@ -254,7 +254,10 @@ def computed(task, config: dict | None) -> dict:
     from .progress import next_data, task_status_data
     from .reviews import finish_readiness, next_review_rounds, planned_reviews, review_mark
     from .control import map_steps
-    from .routing import PLANNER_ID, job_context, planned_planner, resolve_model
+    from .routing import (
+        PLANNER_ID, FixRoutingError, fix_harness_default, harness_source_text, job_context,
+        planned_planner, resolve_model, writer_for_fixes,
+    )
     from .graph import active_holds, waits_for
     from .asks import owner_wait
     out: dict = {"routing": {}, "review_marks": {}, "planned_reviews": [], "next": None, "status": None,
@@ -304,9 +307,22 @@ def computed(task, config: dict | None) -> dict:
     for job_id, as_id in like.items():
         with contextlib.suppress(Exception):
             out["difficulty"][job_id] = job_context(task, as_id)["difficulty"]
+    out["fix_writers"], out["fix_rules"] = {}, {}
+    rules = task.info.get("fix_overrides") or {}
     for job_id, as_id in [(i, i) for i in task.jobs] + list(like.items()):
+        writer = writer_for_fixes(task, as_id)
+        if writer:
+            out["fix_writers"][job_id] = writer
+            if writer not in out["fix_rules"]:
+                item = {"rule": rules.get(writer), "fallback": None}
+                with contextlib.suppress(SaeError):
+                    fallback = fix_harness_default(task, writer)
+                    item["fallback"] = {**fallback, "label": harness_source_text({"provenance": {"harness": fallback}})}
+                out["fix_rules"][writer] = item
         try:
             out["routing"][job_id] = resolve_model(task, as_id, config, exact=False)
+        except FixRoutingError as exc:
+            out["routing"][job_id] = exc.routing
         except Exception as exc:  # incomplete routing: the view shows why
             out["routing"][job_id] = {"error": str(exc).splitlines()[0]}
     if task.phase == "executing":
@@ -567,6 +583,8 @@ def route_override(body: dict):
     argv = ["job", "override", _plain(body.get("task"), "task"), job]
     if body.get("review"):
         argv.append("--review")
+    if body.get("fixes"):
+        argv.append("--fixes")
     if body.get("clear"):
         argv.append("--clear")
     for name in ("harness", "model", "effort", "reason"):
