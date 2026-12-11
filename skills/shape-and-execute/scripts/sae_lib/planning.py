@@ -26,14 +26,19 @@ from .common import (
     write_atomic,
 )
 from .config import (
+    FAST_REVIEW_POINTS,
+    LANES,
     REVIEW_PROVIDERS,
     ROUTING_KEYS_HELP,
     SET_KEYS,
     TASK_DIFFICULTIES,
     apply_routing_key,
+    default_review_points,
     is_routing_key,
+    lane_of,
     level_routing_errors,
     load_config,
+    mode_file,
     parse_set_value,
     routing_layers,
     settings_card,
@@ -50,16 +55,37 @@ from .session_tokens import record_session_snapshot
 from .tasks import Task, is_generated, job_file, new_job, open_task, template
 
 
+def switch_lane(task: Task, new: dict, value: str) -> None:
+    """`sae set <task> lane=fast|full` ([LANE-SETTING], [LANE-REVIEW-POINTS]): only in shaping and
+    planning, until the plan is approved. Changes `new` in place: entering a lane sets its review
+    points, leaving the fast lane restores the project's defaults; the same lane changes nothing
+    more than the key, so an owner's own `review=` stays."""
+    if value not in LANES:
+        fail(EXIT_USAGE, f"lane is {' or '.join(LANES)}.")
+    if task.phase not in ("shaping", "planning"):
+        fail(EXIT_USAGE, f"The lane changes only in shaping or planning; this task is {task.phase}.")
+    if "plan" in task.info["approvals"]:
+        fail(EXIT_USAGE, "The plan is approved, so the lane is fixed: it changes only until the plan is approved.")
+    if lane_of(new) != value:  # only a change of lane touches the points; entering needs no config
+        new["review"]["points"] = (list(FAST_REVIEW_POINTS) if value == "fast"
+                                   else default_review_points(load_config(), task.root))
+    new["lane"] = value
+
+
 def cmd_set(args) -> int:
     root, _ = find_root()
     with open_task(root, args.task) as task:
         new = json.loads(json.dumps(task.settings))
         routing_changed = False
-        for pair in args.pairs:
+        # the lane first: its review points are a preset, so a `review=` in the same call wins
+        for pair in sorted(args.pairs, key=lambda p: not p.startswith("lane=")):
             if "=" not in pair:
-                fail(EXIT_USAGE, f"Expected key=value, got {pair!r}. Keys: {', '.join(SET_KEYS)}, ask-signal, "
+                fail(EXIT_USAGE, f"Expected key=value, got {pair!r}. Keys: {', '.join(SET_KEYS)}, ask-signal, lane, "
                                  f"{ROUTING_KEYS_HELP}.")
             key, value = pair.split("=", 1)
+            if key == "lane":  # a task-only key ([LANE-SETTING])
+                switch_lane(task, new, value)
+                continue
             if key == "ask-signal":  # a task-only key ([ASK-SETTING]); unset follows the interaction mode
                 if value not in ("on", "off", "unset"):
                     fail(EXIT_USAGE, "ask-signal is on, off or unset.")
@@ -76,7 +102,8 @@ def cmd_set(args) -> int:
                 routing_changed = True
                 continue
             if key not in SET_KEYS:
-                fail(EXIT_USAGE, f"Unknown key {key!r}. Keys: {', '.join(SET_KEYS)}, ask-signal, {ROUTING_KEYS_HELP}.")
+                fail(EXIT_USAGE, f"Unknown key {key!r}. Keys: {', '.join(SET_KEYS)}, ask-signal, lane, "
+                                 f"{ROUTING_KEYS_HELP}.")
             path = SET_KEYS[key]
             node = new
             for part in path[:-1]:
@@ -100,45 +127,79 @@ def cmd_set(args) -> int:
     return EXIT_OK
 
 
+GATE_ORDERS = (("spec",), ("plan",), ("spec", "plan"))
+
+
+def uncollected_review(task: Task, target: str) -> str | None:
+    """The spec or plan review that exists and is not done: an approval waits for it."""
+    return next((i for i, j in task.jobs.items()
+                 if j["kind"] == "review" and j.get("target") == target and j["status"] != "done"), None)
+
+
+def plan_refusal(task: Task) -> str | None:
+    """Why the plan cannot be approved after a clean check, or None: an unfinished planning or
+    research job, or no job that does work. The one rule behind `approve plan` and
+    `approve spec plan`, so the two cannot drift apart."""
+    open_jobs = [i for i, j in task.jobs.items()
+                 if j["kind"] in ("planning", "research") and j["status"] != "done"]
+    if open_jobs:
+        return f"Approval refused: {', '.join(open_jobs)} not done."
+    if not any(not is_generated(i, j) and j["kind"] not in ("planning", "research") for i, j in task.jobs.items()):
+        return (f"Approval refused: the plan has no jobs. Add one:\n"
+                f"  sae job add {task.id} <ID> --kind implementation")
+    return None
+
+
 def cmd_approve(args) -> int:
     root, _ = find_root()
+    gates = tuple(args.gates)
+    if gates not in GATE_ORDERS:
+        fail(EXIT_USAGE, "Name one gate, or both in this order: spec | plan | spec plan.")
+    both = len(gates) == 2
     with open_task(root, args.task) as task:
-        gate = args.gate
-        if gate == "spec" and task.phase != "shaping":
+        if both and task.phase != "shaping":
+            hint = f" Approve the plan alone: sae approve {task.id} plan" if task.phase == "planning" else ""
+            fail(EXIT_USAGE, f"Approving spec and plan together needs phase shaping; the task is in {task.phase}.{hint}")
+        if gates == ("spec",) and task.phase != "shaping":
             fail(EXIT_USAGE, f"Spec approval needs phase shaping; the task is in {task.phase}.")
-        if gate == "plan" and task.phase != "planning":
+        if gates == ("plan",) and task.phase != "planning":
             fail(EXIT_USAGE, f"Plan approval needs phase planning; the task is in {task.phase}.")
-        if gate == "spec" and not (task.dir / "intent.md").exists():
+        if "spec" in gates and not (task.dir / "intent.md").exists():
             fail(EXIT_GATE, "intent.md is missing.")
-        errors, warnings, added = run_check(task)
+        if both and "plan" in task.settings["review"]["points"]:  # REVIEW-PLAN runs only in planning
+            fail(EXIT_GATE, "Approval refused: the plan review point is on, and the plan review runs only in "
+                            f"planning, after the spec is approved. Approve one gate at a time:\n"
+                            f"  sae approve {task.id} spec\n  sae approve {task.id} plan")
+        errors, warnings, added = run_check(task, plan_too=both)
         task.save()  # keep the check event and a materialized review even when the gate refuses
         report = check_text(errors, warnings, added)
         if errors:
             fail(EXIT_GATE, f"{report}\nApproval refused: fix the errors first.")
-        target = "spec" if gate == "spec" else "plan"
-        for job_id, job in task.jobs.items():
-            if job["kind"] == "review" and job.get("target") == target and job["status"] != "done":
-                fail(EXIT_GATE, f"{report}\nApproval refused: {job_id} is {job['status']}. "
-                                f"Dispatch and collect it first: sae dispatch {task.id} {job_id}")
-        if gate == "plan":
-            open_jobs = [i for i, j in task.jobs.items()
-                         if j["kind"] in ("planning", "research") and j["status"] != "done"]
-            if open_jobs:
-                fail(EXIT_GATE, f"Approval refused: {', '.join(open_jobs)} not done.")
-            if not any(not is_generated(i, j) and j["kind"] not in ("planning", "research")
-                       for i, j in task.jobs.items()):
-                fail(EXIT_GATE, f"Approval refused: the plan has no jobs. Add one:\n"
-                                f"  sae job add {task.id} <ID> --kind implementation")
+        for target in gates:
+            pending = uncollected_review(task, target)
+            if pending:
+                fail(EXIT_GATE, f"{report}\nApproval refused: {pending} is {task.jobs[pending]['status']}. "
+                                f"Dispatch and collect it first: sae dispatch {task.id} {pending}")
+        if "plan" in gates:
+            refusal = plan_refusal(task)
+            if refusal:
+                fail(EXIT_GATE, refusal)
         by = git_user(root)
-        task.info["approvals"][gate] = {"at": iso(), "by": by}
-        if gate == "spec":
-            task.info["phase"] = "planning"
-        task.event(f"{gate}.approved", by=by)
-        record_session_snapshot(task, f"approve {gate}", "shaping" if gate == "spec" else "planning")  # [MAIN-TOKENS]
-        follow = (f"Next:\n  sae start {task.id}\nAnother session:\n  sae start {task.id} --harness claude|codex"
-                  if gate == "plan" else "Next: planning: load references/modes/plan.md")  # [RESUME-HARNESS-HINT]
-        emit(args, (report + "\n" if report else "") + f"{gate.capitalize()} approved by {by}.\n" + follow,
-             {"approved": gate, "by": by, "phase": task.phase, "warnings": warnings})
+        phase_before = task.phase
+        for gate in gates:
+            task.info["approvals"][gate] = {"at": iso(), "by": by}
+            if gate == "spec":
+                task.info["phase"] = "planning"
+            task.event(f"{gate}.approved", by=by)
+        record_session_snapshot(task, "approve " + " ".join(gates), phase_before)  # [MAIN-TOKENS]
+        if "plan" in gates:
+            follow = (f"Next:\n  sae start {task.id}\n"
+                      f"Another session:\n  sae start {task.id} --harness claude|codex")  # [RESUME-HARNESS-HINT]
+        else:
+            follow = f"Next: planning: load {mode_file(task.settings, 'plan')}"
+        emit(args, (report + "\n" if report else "")
+             + f"{'Spec and plan' if both else gates[0].capitalize()} approved by {by}.\n" + follow,
+             {"approved": " ".join(gates), "gates": list(gates), "by": by, "phase": task.phase, "warnings": warnings})
     return EXIT_OK
 
 
@@ -385,11 +446,14 @@ def register_set(sub, command):
                 "integration review the task, parks for the user; change it only when the user asks);\n"
                 "task-difficulty (normal|hard: the planner and the spec, plan and integration reviews);\n"
                 "ask-signal (on|off|unset: whether sae next reminds the orchestrator to record its questions to the\n"
-                "owner; unset is on in full-auto, auto and critical-only, off in collaborative and interactive).\n"
+                "owner; unset is on in full-auto, auto and critical-only, off in collaborative and interactive);\n"
+                "lane (fast|full: the fast lane, task-only; only in shaping and planning, until the plan is approved).\n"
+                "lane=fast sets the review points to integration; lane=full restores the project's default review\n"
+                "points; jobs and approvals stay. review=... never changes the lane.\n"
                 f"Routing keys (task level; inherit removes the task value): {ROUTING_KEYS_HELP}.\n"
                 "Run it only on the user's word. The next dispatch uses the new values. Prints the settings card.",
                 ["set claims-status execution=economy", "set claims-status review=spec,plan,selected-jobs,integration reviewer=cross-harness",
-                 "set claims-status routing.codex.execution.premium.hard=L4 tier.claude.L3=<model>:high"],
+                 "set claims-status lane=fast", "set claims-status routing.codex.execution.premium.hard=L4 tier.claude.L3=<model>:high"],
                 [0, 1], cmd_set)
     p.add_argument("task")
     p.add_argument("pairs", nargs="+", metavar="key=value")
@@ -397,13 +461,19 @@ def register_set(sub, command):
 
 def register_approve(sub, command):
     """Add the `approve` command to the parser."""
-    p = command(sub, "approve", "Record a gate approval: spec (shaping → planning) or plan.",
+    p = command(sub, "approve", "Record gate approvals: spec (shaping → planning), plan, or both in one call.",
                 "Runs check first; lint errors refuse. Refuses while REVIEW-SPEC (or REVIEW-PLAN) exists and is not\n"
                 "collected; its verdict does not block. Plan approval also needs every planning and research job done.\n"
+                "`spec plan` (in this order, in shaping; the fast lane's one approval) records both gates, or neither:\n"
+                "it runs the spec check and the full plan check before it records anything, and applies every rule\n"
+                "of the two single approvals. It is refused while the plan review point is on: REVIEW-PLAN runs only\n"
+                "in planning, so approve spec, collect the review, then approve plan.\n"
                 "After plan approval: sae start <task>; another session resumes with --harness claude|codex.",
-                ["approve claims-status spec", "approve claims-status plan"], [0, 1, 3], cmd_approve)
+                ["approve claims-status spec", "approve claims-status plan", "approve claims-status spec plan"],
+                [0, 1, 3], cmd_approve)
     p.add_argument("task")
-    p.add_argument("gate", choices=("spec", "plan"))
+    p.add_argument("gates", nargs="+", choices=("spec", "plan"), metavar="gate",
+                   help="spec, plan, or both: spec plan")
 
 
 def register_check(sub, command):
@@ -412,8 +482,9 @@ def register_check(sub, command):
                 "In shaping: specs.md with requirement IDs under ## Requirements… headings; after a clean check\n"
                 "REVIEW-SPEC is due when spec is a review point. Later: the graph (unknown needs, cycles, job files\n"
                 "and objectives, covers, requirement coverage, final jobs) and warnings (verify, scopes, hot files,\n"
-                "brief length, riskiest assumptions, objective length); in planning REVIEW-PLAN is due after a clean\n"
-                "check. A due review is listed by sae next and added by sae dispatch. Writes nothing.",
+                "brief length, riskiest assumptions (none in the fast lane), objective length); in planning\n"
+                "REVIEW-PLAN is due after a clean check. A due review is listed by sae next and added by\n"
+                "sae dispatch. Writes nothing.",
                 ["check claims-status"], [0, 1, 3], cmd_check)
     p.add_argument("task")
 

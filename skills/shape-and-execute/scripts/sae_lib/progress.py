@@ -13,6 +13,7 @@ from .common import (
     EXIT_USAGE,
     HARD_STOPS_LINE,
     HARNESSES,
+    REVIEW_POINTS,
     STALE_RUNNING_MINUTES,
     WRITER_KINDS,
     age_text,
@@ -28,7 +29,7 @@ from .common import (
     table,
 )
 from .asks import ask_reminder_line, open_asks
-from .config import ask_signal, cfg, load_config, settings_card
+from .config import FAST_MODE_FILE, ask_signal, cfg, lane_of, load_config, settings_card
 from .gitutil import find_root, git
 from .control import (
     hold_notices,
@@ -98,12 +99,15 @@ def ready_ids(task: Task) -> list[str]:
 def next_command(task: Task) -> str:
     phase, jobs = task.phase, task.jobs
     ready = ready_ids(task)
+    fast = lane_of(task.settings) == "fast"  # [FAST-HINTS]: its hints name fast.md
+    then = f"Then (fast lane, {FAST_MODE_FILE}):" if fast else "Then:"
     if phase == "shaping":
         if ready:
             return f"sae dispatch {task.id} {ready[0]}"
         if any(j["status"] == "running" for j in jobs.values()):
             return f"When the subagent returns:\n  sae collect {task.id} <ID>"
-        return f"sae check {task.id}\nThen:\n  sae approve {task.id} spec"
+        both = fast and "plan" not in task.settings["review"]["points"]  # [APPROVE-BOTH]: refused with a plan review
+        return f"sae check {task.id}\n{then}\n  sae approve {task.id} spec" + (" plan" if both else "")
     if phase == "planning":
         if ready:
             return f"sae dispatch {task.id} {ready[0]}"
@@ -111,7 +115,7 @@ def next_command(task: Task) -> str:
             return f"When the subagent returns:\n  sae collect {task.id} <ID>"
         if "plan" in task.info["approvals"]:
             return f"sae start {task.id}"
-        return f"sae check {task.id}\nThen:\n  sae approve {task.id} plan"
+        return f"sae check {task.id}\n{then}\n  sae approve {task.id} plan"
     if phase == "executing":
         return f"sae next {task.id}"
     return "none"
@@ -515,8 +519,12 @@ def cmd_dispatch(args) -> int:
             prompt = "\n".join([*extra, "", prompt])
         header = (f"HARNESS: {model['harness']} · MODEL: {model_text(model)} · EFFORT: {model['effort']}\n"
                   f"ROUTING: {routing_text(model)}" + (f" · {exception_text(exception)}" if exception else ""))
+        notice = fast_lane_notice(task, job_id) if attempt["n"] == 1 else None  # [FAST-JOB-REVIEW-NOTICE]
         data = {"job": job_id, "attempt": attempt["n"], "workspace": str(workdir), "branch": branch, **model,
                 "routing_exception": exception}
+        if notice:
+            header += f"\n{notice}"
+            data["owner_notice"] = notice
         if command_job:
             command = launch_command(task, job_id, model, prompt, task.root if external else workdir)
             fallback, rule = if_it_fails(task, job_id, model)
@@ -528,6 +536,29 @@ def cmd_dispatch(args) -> int:
             data["prompt"] = prompt
             emit(args, f"{header}\nPROMPT:\n{prompt}", data)
     return EXIT_OK
+
+
+def fast_lane_notice(task: Task, job_id: str) -> str | None:
+    """[FAST-JOB-REVIEW-NOTICE]: the line for the orchestrator to pass on to the owner, once per
+    task: the first job dispatched in execution, in a fast-lane task whose job reviews are off.
+    "First" comes from the events: no other job except a decision job was dispatched since
+    execution started. Call it after the dispatch event of `job_id` is added."""
+    points = task.settings["review"]["points"]
+    if (lane_of(task.settings) != "fast" or task.phase != "executing" or task.jobs[job_id]["kind"] == "decision"
+            or {"selected-jobs", "all-jobs"} & set(points)):
+        return None
+    events = task.events()
+    started = next((n for n, e in enumerate(events) if e["type"] == "execution.started"), None)
+    if started is None or any(e["type"] == "job.dispatched" and e["job"] != job_id
+                              and task.jobs.get(e["job"], {}).get("kind") != "decision" for e in events[started:]):
+        return None
+    turn_on = ",".join(sorted([*points, "all-jobs"], key=REVIEW_POINTS.index))
+    # The integration sentence only when that review will run ([LANE-REVIEW-POINTS]: the owner can turn it off).
+    integration = (", and the integration review at the end still checks the whole change"
+                   if "integration" in points else "")
+    return ("NOTICE FOR THE OWNER (pass it on once, in your next message): this task runs in the fast lane, so job "
+            f"reviews are off: each job merges without a review of its own{integration}. They can ask you to turn "
+            f"job reviews on; on their word only, run: sae set {task.id} review={turn_on}")
 
 
 def register_status(sub, command):

@@ -15,7 +15,7 @@ from .common import (
     WRITER_KINDS,
     read_text,
 )
-from .config import cfg, max_review_rounds
+from .config import cfg, lane_of, max_review_rounds
 from .findings import resolves_errors
 from .markdown import has_content, md_section, split_frontmatter, strip_html_comments
 from .tasks import Task, as_list, is_generated, job_file, job_meta, new_job, tasks_dir
@@ -410,7 +410,7 @@ def lint_plan(task: Task) -> tuple[list[str], list[str]]:
     if brief is not None and len(brief.splitlines()) > BRIEF_MAX_LINES:
         warnings.append(f"brief.md has {len(brief.splitlines())} lines (keep it under {BRIEF_MAX_LINES})")
     planned = [i for i, j in jobs.items() if not is_generated(i, j) and j["kind"] not in ("planning", "research")]
-    if len(planned) >= 2:
+    if len(planned) >= 2 and lane_of(task.settings) != "fast":  # the fast lane plans inline: no plan.md ([FAST-CHECK-QUIET])
         plan = read_text(task.dir / "plan.md")
         if plan is None or not has_content(md_section(plan, "Riskiest assumptions")):
             warnings.append('plan.md has no "Riskiest assumptions" section')
@@ -448,11 +448,9 @@ def place_final_after(task: Task, review_id: str) -> None:
                    reason=f"the final validation runs after {review_id}", by="sae")
 
 
-def check_lint(task: Task) -> tuple[list[str], list[str]]:
-    """(errors, warnings) of `sae check` by phase; writes nothing."""
-    if task.phase == "shaping":
-        _, errors, warnings = requirement_ids(task)
-        return errors, warnings
+def plan_lint(task: Task) -> tuple[list[str], list[str]]:
+    """(errors, warnings) of the plan phase: the graph lint and the flagged-but-unreviewed jobs.
+    The one check behind `sae check` in planning and both forms of plan approval."""
     errors, warnings = lint_plan(task)
     from .reviews import review_mark  # late import: reviews imports this module
     unreviewed = [i for i in task.jobs if task.jobs[i]["kind"] in WRITER_KINDS
@@ -460,6 +458,29 @@ def check_lint(task: Task) -> tuple[list[str], list[str]]:
     if unreviewed:
         warnings.append(f"flagged for review, but job reviews are off: {', '.join(unreviewed)}")
     return errors, warnings
+
+
+def gate_lints(task: Task, plan_too: bool = False) -> list[tuple[str, list[str], list[str]]]:
+    """(gate, errors, warnings) of each check `sae check` runs by phase; writes nothing.
+    `plan_too`: the combined approval of spec and plan ([APPROVE-BOTH]) checks a task in shaping
+    as the spec lint plus the full plan-phase lint, which `sae check` runs only from planning.
+    Each gate keeps its own counts for its `<gate>.checked` event."""
+    if task.phase != "shaping":
+        return [("plan", *plan_lint(task))]
+    _, errors, warnings = requirement_ids(task)
+    return [("spec", errors, warnings), *([("plan", *plan_lint(task))] if plan_too else [])]
+
+
+def merged_lints(gates: list[tuple[str, list[str], list[str]]]) -> tuple[list[str], list[str]]:
+    """(errors, warnings) of `gate_lints` merged for the report; lint_plan repeats the spec's
+    errors, so each line appears once."""
+    return (list(dict.fromkeys(e for _, errors, _ in gates for e in errors)),
+            list(dict.fromkeys(w for _, _, warnings in gates for w in warnings)))
+
+
+def check_lint(task: Task, plan_too: bool = False) -> tuple[list[str], list[str]]:
+    """(errors, warnings) of `sae check` by phase: see `gate_lints`."""
+    return merged_lints(gate_lints(task, plan_too))
 
 
 def due_reviews(task: Task, errors: list[str] | None = None) -> list[str]:
@@ -494,14 +515,16 @@ def add_due_review(task: Task, review_id: str) -> None:
     add_generated_job(task, review_id, "review", [], None, target, f"{target} review is a review point")
 
 
-def run_check(task: Task, write: bool = True) -> tuple[list[str], list[str], list[str]]:
+def run_check(task: Task, write: bool = True, plan_too: bool = False) -> tuple[list[str], list[str], list[str]]:
     """Lints by phase. Returns (errors, warnings, due spec or plan reviews). With `write` (sae
-    approve) it also logs the check and adds the due reviews; `sae check` passes False."""
-    errors, warnings = check_lint(task)
+    approve) it also logs the check and adds the due reviews; `sae check` passes False.
+    `plan_too`: see `gate_lints`; each gate logs its own check event."""
+    gates = gate_lints(task, plan_too)
+    errors, warnings = merged_lints(gates)
     due = due_reviews(task, errors)
     if write:
-        task.event("spec.checked" if task.phase == "shaping" else "plan.checked",
-                   errors=len(errors), warnings=len(warnings))
+        for gate, gate_errors, gate_warnings in gates:
+            task.event(f"{gate}.checked", errors=len(gate_errors), warnings=len(gate_warnings))
         for review_id in due:
             add_due_review(task, review_id)
     return errors, warnings, due
