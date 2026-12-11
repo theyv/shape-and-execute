@@ -206,7 +206,8 @@ class MissingLineTests(StakesCase):
 
     def statuses(self, sb: Sandbox) -> list[str]:
         """The status output with a task and without one."""
-        if "ml" not in sb.sae("status").stdout:
+        tasks = sb.json("status")["tasks"]
+        if not any(task["id"].endswith("--ml") for task in tasks):
             sb.new_task("ml", "ml")
         return [sb.sae("status", "ml").stdout, sb.sae("status").stdout]
 
