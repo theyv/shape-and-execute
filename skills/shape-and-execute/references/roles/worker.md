@@ -32,8 +32,8 @@ conflict is a decision: escalate it.
 - If you see a different approach that would stop the same kind of finding from coming
   back, finish your job anyway and describe it under `## Approach proposal` in your result,
   also when a "do not" in your job blocks it: name that limit and why its reason is weak.
-  The next review judges it. A change that the spec or a boundary forbids is no reason to
-  park: name it there. An ambiguity or contradiction in the spec still is.
+  A change that the spec or a boundary forbids is no reason to park: name it there.
+  An ambiguity or contradiction in the spec still is.
 - Commit on your branch at meaningful checkpoints. Read [commit-message.md](../commit-message.md)
   before your first commit. Never push. Never switch branches.
 

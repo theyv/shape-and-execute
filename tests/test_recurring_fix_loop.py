@@ -67,13 +67,15 @@ class RecurringFixCase(ReviewFlowCase):
         return data
 
     def write_result(self, sb: Sandbox, task: str, fix: str, *, status: str = "done", changes: str = "made",
-                     cause: str | None = None) -> None:
+                     cause: str | None = None, dispute: str | None = None) -> None:
         lines = ["---", f"status: {status}", f"summary: {fix}", "validation: pass", f"changes: {changes}", "---",
                  "", "# Result", ""]
         if status == "parked":
             lines += ["## Decision request", "Which store wins?", ""]
         if cause is not None:
             lines += ["## Cause", cause, ""]
+        if dispute is not None:
+            lines += ["## Disputed findings", dispute, ""]
         (sb.task_dir(task) / "jobs" / f"{fix}.result.md").write_text("\n".join(lines))
 
     def run_fix(self, sb: Sandbox, task: str, slug: str, fix: str, fix_of: str, *extra: str,
@@ -194,9 +196,14 @@ class ApproachParagraphTests(RecurringFixCase):
         task = self.job_task(sb, "letgo")
         self.replay_rounds(sb, task, "letgo")
         sb.sae("log", "letgo", "decision", "--job", "REVIEW-CORE-2", "--let-go", "1", "--reason", "accepted risk")
-        fix = self.run_fix(sb, task, "letgo", "CORE-FIX-2", "CORE")
-        self.assertNotIn(PARAGRAPH, fix["prompt"])
+        self.add_fix(sb, task, "letgo", "CORE-FIX-2", "CORE")
+        for extra in ((), ("--resume", "--reason", "session restarted")):
+            prompt = self.dispatch_fix(sb, "letgo", "CORE-FIX-2", *extra)["prompt"]
+            self.assertNotIn(PARAGRAPH, prompt)
+            self.assertIn("REVIEW-CORE-2.md, findings 2\n", prompt)
         self.assertEqual(sb.state(task)["jobs"]["CORE-FIX-2"]["answers"]["findings"], ["2"])
+        self.write_result(sb, task, "CORE-FIX-2")
+        sb.sae("collect", "letgo", "CORE-FIX-2")
         prompt = sb.json("dispatch", "letgo", "REVIEW-CORE-3")["prompt"]
         self.assertNotIn(CAUSE_POINTER, prompt)
         self.assertIn("REVIEW-CORE-2 finding 1: accepted risk", prompt)
@@ -210,6 +217,7 @@ class ApproachParagraphTests(RecurringFixCase):
         sb.sae("log", "resume", "decision", "--job", "REVIEW-CORE-2", "--let-go", "1", "--reason", "accepted risk")
         again = self.dispatch_fix(sb, "resume", "CORE-FIX-2", "--resume", "--reason", "session restarted")
         self.assertIn(REPLAY_PARAGRAPH, again["prompt"])
+        self.assertIn("REVIEW-CORE-2.md, findings 1, 2\n", again["prompt"])
         self.assertEqual(sb.state(task)["jobs"]["CORE-FIX-2"]["answers"]["findings"], ["1", "2"])
         self.write_result(sb, task, "CORE-FIX-2")
         sb.sae("collect", "resume", "CORE-FIX-2", code=3)
@@ -242,7 +250,7 @@ class CauseCollectTests(RecurringFixCase):
         self.write_result(sb, task, "CORE-FIX-2", cause=NO_SHARED)
         self.assertIn("Added REVIEW-CORE-3", sb.sae("collect", "gate", "CORE-FIX-2").stdout)
 
-    def test_parked_failed_and_recorded_results_are_not_refused(self):
+    def test_parked_and_failed_results_are_not_refused(self):
         sb = self.sandbox()
         task = self.recurring_fix(sb, "states")
         self.write_result(sb, task, "CORE-FIX-2", status="parked")
@@ -251,10 +259,26 @@ class CauseCollectTests(RecurringFixCase):
         self.write_result(sb, task, "CORE-FIX-2", status="failed")
         sb.sae("collect", "states", "CORE-FIX-2")
         self.assertEqual(sb.state(task)["jobs"]["CORE-FIX-2"]["status"], "failed")
-        # [EDGE-RECORDED-AFTER]: a fix that records work done before it was registered has no change
-        sb.json("dispatch", "states", "CORE-FIX-2", "--resume", "--reason", "record the earlier work")
-        self.write_result(sb, task, "CORE-FIX-2", changes="none")
-        self.assertIn("Added REVIEW-CORE-3", sb.sae("collect", "states", "CORE-FIX-2").stdout)
+
+    def test_done_with_no_changes_still_requires_a_cause(self):
+        for slug, cause, dispute in (
+            ("recorded", "no shared cause: work recorded after the fact", None),
+            ("disputed", "no shared cause: disputed", "- Finding 1: the input cannot occur."),
+        ):
+            with self.subTest(slug=slug):
+                sb = Sandbox(self.tmp / slug)
+                task = self.job_task(sb, slug)
+                self.replay_rounds(sb, task, slug)
+                self.add_fix(sb, task, slug, "CORE-FIX-2", "CORE", "--findings", "1")
+                prompt = sb.json("dispatch", slug, "CORE-FIX-2")["prompt"]
+                self.assertIn(PARAGRAPH, prompt)
+                before = sb.state(task)["jobs"]
+                self.write_result(sb, task, "CORE-FIX-2", changes="none", dispute=dispute)
+                refused = sb.sae("collect", slug, "CORE-FIX-2", code=3)
+                self.assertIn("`## Cause`", refused.stderr)
+                self.assertEqual(sb.state(task)["jobs"], before)
+                self.write_result(sb, task, "CORE-FIX-2", changes="none", cause=cause, dispute=dispute)
+                self.assertIn("Added REVIEW-CORE-3", sb.sae("collect", slug, "CORE-FIX-2").stdout)
 
 
 class NextReviewTests(RecurringFixCase):

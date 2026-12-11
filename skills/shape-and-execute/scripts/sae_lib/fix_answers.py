@@ -147,12 +147,11 @@ def approach_fill_ins(task: Task, fix_id: str) -> dict | None:
             "files": join_and(files), "marks": marks, "reads": reads}
 
 
-def missing_cause(task: Task, job_id: str, status: str, meta: dict, body: str) -> str | None:
+def missing_cause(task: Task, job_id: str, status: str, body: str) -> str | None:
     """[CAUSE-REQUIRED]: why `sae collect` refuses a done result, or None. Only a fix whose prompt
-    carried the approach paragraph needs `## Cause`. A result that reports `changes: none`
-    records work done before the fix was registered ([EDGE-RECORDED-AFTER]); it needs none."""
+    carried the approach paragraph needs `## Cause`."""
     marks = recurring_answered(task, job_id)
-    if status != "done" or not marks or str(meta.get("changes")) == "none":
+    if status != "done" or not marks:
         return None
     if has_content(md_section(body, "Cause")):
         return None
@@ -165,8 +164,7 @@ def missing_cause(task: Task, job_id: str, status: str, meta: dict, body: str) -
 
 
 def proposal_judged_by(task: Task, job_id: str) -> str | None:
-    """The target whose next review round judges an Approach proposal of a fix: its writer job or
-    `integration`; None when the fix answers no review round."""
+    """The potential review target for a fix's Approach proposal, if it answers a review round."""
     key = fix_key(task, job_id)
     return key if key and answered_round(task, job_id) else None
 

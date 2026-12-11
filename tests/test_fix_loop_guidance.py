@@ -24,6 +24,7 @@ PARAGRAPH = "repeats an area:"
 POINTER = 'Read first: the "Approach proposal" in'
 COLLECT_PROPOSAL = "read that section; it is a decision (references/modes/execute.md, Decision flow)."
 REVIEWED_PROPOSAL = "judges it. Decide nothing now; when that review makes it a finding, triage it like any other."
+FOLLOW_UP = ", plus any listed Cause sections or Approach proposals."
 
 
 def review_text(target: str, verdict: str, findings: list[tuple[str, str]], evidence: str = "app.txt:1") -> str:
@@ -60,7 +61,7 @@ class GuidanceCase(ReviewFlowCase):
         return data
 
     def fix(self, sb: Sandbox, task: str, slug: str, fix: str, fix_of: str, *, limits=(), summary="fixed",
-            proposal: str | None = None) -> dict:
+            proposal: str | None = None, review_points: str | None = None) -> dict:
         """Adds, dispatches and collects one fix job; returns the dispatch data with `collect`."""
         sb.sae("job", "add", slug, fix, "--kind", "implementation", "--fix-of", fix_of, "--reason", "fix")
         (sb.task_dir(task) / "jobs" / f"{fix}.md").write_text(fix_job_text(fix, f"Fix {fix_of}.", list(limits)))
@@ -68,6 +69,8 @@ class GuidanceCase(ReviewFlowCase):
         sb.work(Path(data["workspace"]), f"{fix.lower()}.txt", f"{fix}\n", f"{fix}: work")
         cause = "no shared cause: each case is separate." if PARAGRAPH in data["prompt"] else None
         (sb.task_dir(task) / "jobs" / f"{fix}.result.md").write_text(result_text(summary, proposal, cause))
+        if review_points is not None:
+            sb.sae("set", slug, f"review={review_points}")
         data["collect"] = sb.sae("collect", slug, fix).stdout
         return data
 
@@ -226,8 +229,58 @@ class ApproachProposalTests(GuidanceCase):
         fix = self.fix(sb, task, "iprop", "INTEGRATION-FIX-1", "REVIEW-INTEGRATION", proposal="One helper for both.")
         self.assertIn(f"the next review round of integration {REVIEWED_PROPOSAL}", fix["collect"])
         prompt = sb.json("dispatch", "iprop", "REVIEW-INTEGRATION-2")["prompt"]
-        self.assertIn(f"{POINTER} {sb.task_dir(task) / 'jobs' / 'INTEGRATION-FIX-1.result.md'}", prompt)
+        self.assert_proposal_only_review(prompt, sb.task_dir(task), "REVIEW-INTEGRATION", "INTEGRATION-FIX-1")
 
+    def test_integration_fix_proposal_is_a_decision_after_integration_review_is_disabled(self):
+        sb = self.sandbox()
+        task = self.integration_task(sb, "ipropoff")
+        self.review_round(sb, task, "ipropoff", "REVIEW-INTEGRATION", "integration", [("A", "a")])
+        fix = self.fix(sb, task, "ipropoff", "INTEGRATION-FIX-1", "REVIEW-INTEGRATION",
+                       proposal="One helper for both.", review_points="off")
+        path = sb.task_dir(task) / "jobs" / "INTEGRATION-FIX-1.result.md"
+        self.assertIn(f"Approach proposal in {path}: {COLLECT_PROPOSAL}", fix["collect"])
+        self.assertNotIn(REVIEWED_PROPOSAL, fix["collect"])
+        self.assertNotIn("REVIEW-INTEGRATION-2", sb.state(task)["jobs"])
+
+    def test_job_fix_proposal_goes_to_the_next_round_after_job_review_is_disabled(self):
+        sb = self.sandbox()
+        task = self.job_task(sb, "jpropoff", 5)
+        self.review_round(sb, task, "jpropoff", "REVIEW-CORE", "CORE", [("A", "a")])
+        fix = self.fix(sb, task, "jpropoff", "CORE-FIX-1", "CORE",
+                       proposal="One store for the status.", review_points="off")
+        self.assertIn(f"the next review round of CORE {REVIEWED_PROPOSAL}", fix["collect"])
+        self.assertNotIn(COLLECT_PROPOSAL, fix["collect"])
+        prompt = sb.json("dispatch", "jpropoff", "REVIEW-CORE-2")["prompt"]
+        self.assert_proposal_only_review(prompt, sb.task_dir(task), "REVIEW-CORE", "CORE-FIX-1")
+
+    def assert_proposal_only_review(self, prompt: str, task_dir: Path, previous: str, fix: str) -> None:
+        self.assertIn(f"{POINTER} {task_dir / 'jobs' / f'{fix}.result.md'}", prompt)
+        self.assertNotIn('Read the "Cause" in', prompt)
+        self.assertIn(f"check only the findings of: {task_dir / 'reviews' / f'{previous}.md'}{FOLLOW_UP}", prompt)
+
+    def test_integration_late_merge_review_includes_the_fix_proposal(self):
+        sb = self.sandbox()
+        task = self.integration_task(sb, "ipropaccept")
+        previous, fix = "REVIEW-INTEGRATION", "INTEGRATION-FIX-1"
+        self.review_round(sb, task, "ipropaccept", previous, "integration", [("A", "a")])
+        sb.sae("job", "add", "ipropaccept", fix, "--kind", "implementation", "--fix-of", previous, "--reason", "fix")
+        sb.job_file(task, fix)
+        self.run_writer(sb, task, "ipropaccept", fix, collect=False)
+        sb.sae("accept-review", "ipropaccept", previous, "--reason", "accept this round")
+        path = sb.task_dir(task) / "jobs" / f"{fix}.result.md"
+        path.write_text(result_text("fixed", "One helper for both."))
+        sb.sae("collect", "ipropaccept", fix)
+        prompt = sb.json("dispatch", "ipropaccept", "REVIEW-INTEGRATION-2")["prompt"]
+        self.assertIn(f"review only the changes since {previous}{FOLLOW_UP}", prompt)
+        self.assertIn(f"{POINTER} {path}", prompt)
+
+    def test_reviewer_is_told_to_raise_a_major_finding_for_a_sound_proposal_without_a_cause(self):
+        protocol = SCRIPTS.parent / "references" / "roles" / "reviewer.md"
+        text = protocol.read_text()
+        before_cause = text.split("When your prompt points to a Cause section", 1)[0]
+        self.assertRegex(before_cause, r"When your prompt points to an Approach proposal,[\s\S]+?"
+                                       r"If it holds, report it as a major finding under `## Findings`, set\s+"
+                                       r"`verdict: changes-required`")
 
     def writer_with_proposal(self, sb: Sandbox, slug: str, review: bool, points: str) -> tuple[str, str, Path]:
         task = self.planned(sb, slug, [("CORE", "implementation", "", ["--review"] if review else []),

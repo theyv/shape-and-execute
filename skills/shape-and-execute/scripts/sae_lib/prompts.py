@@ -276,11 +276,13 @@ def approach_lines(task: Task, job_id: str) -> list[str]:
 
 
 def fix_line(task: Task, job_id: str) -> str:
-    """What a fix job answers: the review round and, for a split round, its findings."""
+    """What a fix job answers: the review round and the findings selected at dispatch."""
     job = task.jobs[job_id]
     target, answers = job["fix_of"], job.get("answers") or {}
-    selected = answers.get("selected")
-    findings = f", findings {', '.join(selected)}" if selected else ""
+    selected = answers.get("findings", answers.get("selected"))
+    findings = ""
+    if selected is not None:
+        findings = f", findings {', '.join(selected)}" if selected else ", no findings to address"
     review = answers.get("round")
     if not review and fix_target(task, job_id):
         done = [r for r in review_rounds(task, target) if task.jobs[r]["status"] == "done"]
@@ -362,6 +364,12 @@ def build_prompt(task: Task, job_id: str, workdir: Path, branch: str | None, mod
         result_template = "research-report.md" if kind == "research" else "job-result.md"
     elif kind == "review":
         target = job.get("target")
+        previous = earlier_round(task, job_id)
+        follow_up = ", plus any listed Cause sections or Approach proposals."
+        findings_scope = None
+        if previous:
+            findings_scope = (f"Round {job.get('round')} — check only the findings of: "
+                              f"{result_file(task, previous)}{follow_up}")
         lines.append(f"Target: {target}")
         if target == "spec":
             lines += [pointer("Intent:                                ", intent),
@@ -382,14 +390,14 @@ def build_prompt(task: Task, job_id: str, workdir: Path, branch: str | None, mod
                       pointer("Spec:                                  ", spec)]
             branch = task.info.get("branch")
             git_c = f"git -C {shlex.quote(str(task.root))}"
-            previous = earlier_round(task, job_id)
             since = job.get("since")
             if previous and job.get("limit") == "changes":
-                lines.append(f"Round {job.get('round')} after a late merge — review only the changes since {previous}.")
+                lines.append(f"Round {job.get('round')} after a late merge — review only the changes "
+                             f"since {previous}{follow_up}")
                 if since and branch:
                     lines.append(f"Diff — the new changes: {git_c} diff {since}..{branch}")
             elif previous:
-                lines.append(f"Round {job.get('round')} — check only the findings of: {result_file(task, previous)}")
+                lines.append(findings_scope)
                 if since and branch:
                     lines.append(f"Diff — the fixes: {git_c} diff {since}..{branch}")
             elif base and branch:
@@ -404,9 +412,8 @@ def build_prompt(task: Task, job_id: str, workdir: Path, branch: str | None, mod
             target_dir, _ = workspace_of(task, target, config)
             if target_dir != task.root and target_dir.exists():
                 lines.append(f"Job worktree (read only): {target_dir}")
-            previous = earlier_round(task, job_id)
             if previous:
-                lines.append(f"Round {job.get('round')} — check only the findings of: {result_file(task, previous)}")
+                lines.append(findings_scope)
         lines += review_input_lines(task, job_id)
         lines += ["Workdir — read-only; run every command here:", f"  {task.root}"]
         result_template = "review.md"

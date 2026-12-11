@@ -117,11 +117,19 @@ def review_due(task: Task, job_id: str) -> bool:
     return bool((review_mark(task, job_id) or {}).get("reviewed"))
 
 
+def integration_review_enabled(task: Task) -> bool:
+    return task.phase == "executing" and INTEGRATION in task.settings["review"]["points"]
+
+
 def proposal_review(task: Task, job_id: str) -> str | None:
     """[CAUSE-CHECK]: the target whose next review round judges an Approach proposal of the job:
     the target of a fix of a review round, or the job itself when its review is due; None when no
     review of the same target follows."""
-    return proposal_judged_by(task, job_id) or (job_id if review_due(task, job_id) else None)
+    target = proposal_judged_by(task, job_id)
+    if target == INTEGRATION and not integration_review_enabled(task):
+        return None
+    # Job review settings gate the first round. An open job review continues after its fix.
+    return target or (job_id if review_due(task, job_id) else None)
 
 
 def planned_reviews(task: Task, config: dict | None = None) -> list[dict]:
@@ -200,7 +208,7 @@ def next_review_rounds(task: Task, config: dict | None = None) -> list[dict]:
             number = (job.get("review_rounds") or 0) + 1
             plan(f"REVIEW-{job_id}-{number}", job_id, number, rounds[-1], [job_id] + fixes, [])
     rounds = review_rounds(task, "integration")
-    if "integration" in task.settings["review"]["points"] and rounds and unaccepted_changes(jobs[rounds[-1]]):
+    if integration_review_enabled(task) and rounds and unaccepted_changes(jobs[rounds[-1]]):
         fixes = round_fixes(task, rounds[-1])
         if any(not jobs[i]["merged"] for i in fixes):
             number = (jobs[rounds[-1]].get("round") or len(rounds)) + 1
@@ -328,7 +336,7 @@ def materialize_integration_review(task: Task, out: list[str]) -> None:
     writer job is merged; the next round when the fix jobs of a changes-required round are
     merged (limited to its findings), or when a writer merged after a passed round (limited to
     the new changes). Each round needs every writer job; the final validation needs the round."""
-    if "integration" not in task.settings["review"]["points"] or task.phase != "executing":
+    if not integration_review_enabled(task):
         return
     jobs = task.jobs
     writers = live_writers(task)  # [JOB-DROP]: rounds ignore dropped jobs
@@ -566,7 +574,7 @@ def cmd_collect(args) -> int:
                              "failed: run the IF IT FAILS line that dispatch printed.")
         meta, body = split_frontmatter(text)
         status, summary, fields = interpret_result(job["kind"], meta, path)
-        refused = missing_cause(task, job_id, status, meta, body)
+        refused = missing_cause(task, job_id, status, body)
         if refused:  # [CAUSE-REQUIRED]: before any change, so the fix stays running and unmerged
             fail(EXIT_GATE, refused)
         disputed = disputed_findings(body)
