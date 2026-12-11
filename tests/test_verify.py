@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 
-from saetest import SAE, SaeTestCase, fixture_job
+from saetest import SAE, SaeTestCase, dispatch_workspace, fixture_job
 
 
 class VerifyTests(SaeTestCase):
@@ -96,6 +96,62 @@ class VerifyTests(SaeTestCase):
                     self.assertEqual(self.record(sb, task, job)["outcome"], "pass")
                 if dirty.exists():
                     dirty.unlink()
+
+    def test_collect_refuses_a_pass_from_a_detached_job_worktree(self):
+        sb = self.sandbox()
+        calls = self.tmp / "calls"
+        task = sb.task_fixture("verify-branch", {"WRITE": fixture_job(), "OTHER": fixture_job()})
+        sb.job_file(task, "WRITE", verify=[f"git rev-parse HEAD >> {shlex.quote(str(calls))}"])
+        sb.sae("start", task)
+        workdir = dispatch_workspace(sb, task, "WRITE")
+        branch = f"job/{task}/WRITE"
+        sb.work(workdir, "write.txt", "first\n", "First commit")
+        first = sb.git("rev-parse", "HEAD", cwd=workdir)
+        sb.work(workdir, "write.txt", "second\n", "Second commit")
+        tip = sb.git("rev-parse", f"refs/heads/{branch}", cwd=workdir)
+        sb.git("switch", "--detach", first, cwd=workdir)
+        sb.sae("verify", task, "WRITE")
+        sb.result(task, "jobs/WRITE.result.md", status="done", summary="wrote",
+                  validation="pass", changes="made")
+
+        refused = sb.sae("collect", task, "WRITE", code=4)
+        self.assertIn(f"git switch {branch}", refused.stderr)
+        self.assertEqual(sb.state(task)["jobs"]["WRITE"]["status"], "running")
+        self.assertEqual(calls.read_text().splitlines(), [first])
+
+        sb.git("switch", branch, cwd=workdir)
+        sb.sae("collect", task, "WRITE")
+        self.assertEqual(calls.read_text().splitlines(), [first, tip])
+        self.assertEqual(sb.git("show", f"task/{task}:write.txt"), "second")
+
+    def test_finish_leaves_verify_logs_on_disk_and_out_of_the_commit(self):
+        sb = self.sandbox()
+        allow = self.tmp / "allow"
+        commands = [f"echo diagnostic output; test -f {shlex.quote(str(allow))}"]
+        task = self.start(sb, {"STANDALONE": commands, "FALLBACK": commands})
+        wt = sb.task_worktree(task)
+        for job in ("STANDALONE", "FALLBACK"):
+            sb.sae("dispatch", task, job)
+            self.result(sb, task, job)
+        sb.sae("verify", task, "STANDALONE", code=5)
+        sb.sae("collect", task, "FALLBACK", code=5)
+        logs = {}
+        for job in ("STANDALONE", "FALLBACK"):
+            path = f"jobs/{job}.verify.log"
+            logs[path] = (sb.task_dir(task) / path).read_bytes()
+            self.assertIn(b"diagnostic output", logs[path])
+
+        allow.touch()
+        sb.sae("verify", task, "STANDALONE")
+        sb.sae("collect", task, "STANDALONE")
+        sb.sae("collect", task, "FALLBACK")
+        sb.sae("finish", task)
+        record = f".tasks/done/{task}"
+        tree = sb.git("ls-tree", "-r", "--name-only", "HEAD", "--", record, cwd=wt).splitlines()
+        for path, content in logs.items():
+            self.assertNotIn(f"{record}/{path}", tree)
+            self.assertEqual((wt / record / path).read_bytes(), content)
+            self.assertIn(f"{record}/{path.removesuffix('.log')}.json", tree)
 
     def test_no_git_failure_log_and_retry_accounting(self):
         sb = self.sandbox(git=False)

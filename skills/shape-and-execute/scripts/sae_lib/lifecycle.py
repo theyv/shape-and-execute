@@ -596,7 +596,7 @@ def tilde_home_applies(path: str) -> bool:
     return path != ".tasks/repo" and not path.startswith(".tasks/repo/")
 
 
-def tilde_home_files(root: Path, paths: list[str]) -> None:
+def tilde_home_files(root: Path, paths: list[str], local_logs: set[Path]) -> None:
     """[RECORD-PRIVACY]: `~` for the home folder in every text file `finish` stages (`tilde_home_applies`),
     mode kept. Readers of a record expand `~` again (`Path.expanduser`)."""
     for path in paths:
@@ -605,7 +605,7 @@ def tilde_home_files(root: Path, paths: list[str]) -> None:
         full = root / path
         files = sorted(full.rglob("*")) if full.is_dir() and not full.is_symlink() else [full]
         for file in files:
-            if file.is_symlink() or not file.is_file():
+            if file in local_logs or file.is_symlink() or not file.is_file():
                 continue
             try:
                 data = file.read_bytes()
@@ -620,8 +620,12 @@ def tilde_home_files(root: Path, paths: list[str]) -> None:
 
 def commit_task_record(task: Task, moved: list[tuple[str, str, bool]], out: list[str]) -> None:
     root = task.root
+    local_logs = set()
     for record in [task.dir] + [root / new for _, new, _ in moved]:
         remove_harness_logs(record)
+        jobs = record / "jobs"
+        if not jobs.is_symlink():
+            local_logs.update(log for log in jobs.glob("*.verify.log") if log.is_symlink() or not log.is_dir())
     paths = [f".tasks/done/{task.id}"] + [rel(p, root) for p in sourced_items(task)]
     paths += sorted({e["closed"] for e in task.events() if e["type"] == "adr.rejected"
                      and (root / e["closed"]).is_file()})
@@ -629,9 +633,16 @@ def commit_task_record(task: Task, moved: list[tuple[str, str, bool]], out: list
         if (root / extra).exists():
             paths.append(extra)
     paths += [new for _, new, _ in moved]
-    tilde_home_files(root, paths)
-    git(root, "add", "--", *paths)
+    tilde_home_files(root, paths, local_logs)
+    log_paths = sorted(log.relative_to(root).as_posix() for log in local_logs)
+    if log_paths:
+        # A git mv of an earlier record can already have staged a log at its new path.
+        git(root, "rm", "--cached", "--force", "--ignore-unmatch", "--",
+            *(f":(literal){log}" for log in log_paths))
+    exclude = [f":(exclude,literal){log}" for log in log_paths]
+    git(root, "add", "--", *paths, *exclude)
     paths += [old for old, _, in_git in moved if in_git]  # an untracked old path is unknown to git
+    paths += exclude
     staged = git(root, "diff", "--cached", "--name-only", "--", *paths)
     if not staged:
         return

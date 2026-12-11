@@ -63,6 +63,7 @@ from .verification import (
 from .workspaces import (
     job_branch,
     remove_worktree,
+    require_on_branch,
     require_on_task_branch,
     task_worktrees_dir,
     workspace_of,
@@ -245,7 +246,7 @@ def merge_job(task: Task, job_id: str, config: dict | None, out: list[str]) -> i
         require_on_task_branch(task)
         branch = job_branch(task, job_id)
         proc = run(["git", "merge", "--no-ff", "-m", f"{job_id}: merge into task branch", "-m",
-                    f"Task: {task.id}\nJob: {job_id}", branch], task.root)
+                    f"Task: {task.id}\nJob: {job_id}", f"refs/heads/{branch}"], task.root)
         if proc.returncode != 0:
             files = git(task.root, "diff", "--name-only", "--diff-filter=U", check=False).splitlines()
             run(["git", "merge", "--abort"], task.root)
@@ -638,8 +639,13 @@ def collect_checked_job(task: Task, job_id: str, meta: dict, config: dict | None
                         reverify: bool, guard_fd: int) -> int:
     """Check commits, verification and scope before review or merge."""
     job = task.jobs[job_id]
-    workdir, _ = workspace_of(task, job_id, config)
+    workdir, branch = workspace_of(task, job_id, config)
     writer = job["kind"] in WRITER_KINDS
+    commands = verify_commands(task, job_id)
+    branch = branch or task.info.get("branch")  # validation uses the task worktree
+    workspace = "job" if workdir != task.root else "task"
+    if commands and branch:
+        require_on_branch(workdir, branch, workspace)
     new_commits: list[str] = []
     if writer and task.info.get("git"):
         # Commits since the job's first dispatch: a resumed worker may have committed earlier.
@@ -649,10 +655,9 @@ def collect_checked_job(task: Task, job_id: str, meta: dict, config: dict | None
         if meta.get("changes") == "made" and not new_commits:
             fail(EXIT_USAGE, f"{job_id} reports changes but made no commit since dispatch. Resume the worker:\n"
                              f"  sae dispatch {task.id} {job_id} --resume --reason \"commit your work\"")
-    commands = verify_commands(task, job_id)
     if commands:
         commit = None if reverify else reusable_commit(task, job_id, workdir, commands)
-        if commit:
+        if commit and branch and git(workdir, "rev-parse", "--verify", f"refs/heads/{branch}") == commit:
             task.event("job.verify_skipped", job=job_id, commit=commit, commands=commands)
             out.append(f"{job_id}: verify passed at {commit}. Skipped re-run.")
             command, exit_code = None, 0
@@ -675,6 +680,8 @@ def collect_checked_job(task: Task, job_id: str, meta: dict, config: dict | None
             out.append(f"Verify failed ({count} of {limit}): `{command}` exit {exit_code}.\nLog: {log}\n"
                        f"Resume the same worker:\n  sae dispatch {task.id} {job_id} --resume --reason verify-failed")
             return EXIT_VERIFY
+        if branch:
+            require_on_branch(workdir, branch, workspace)
     if writer and task.info.get("git"):
         scope = [str(s) for s in as_list(job_meta(task, job_id).get("scope"))]
         first = (job["attempts"][0] if job["attempts"] else {}).get("head")
