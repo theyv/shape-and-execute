@@ -256,13 +256,13 @@ function sxBad(){var c=sxConf(),n=0;sxHarn().forEach(h=>{var R=sxRoute("global",
 function sxDraftBar(){var n=sxBad();return'<div class="draft"><span>Unsaved changes to the global config.'+(n?' <b class="err">'+plural(n,"marked value")+" to fix first.</b>":"")+'</span><button class="btn sm" data-act="sxg" data-k="discard">Discard</button><button class="btn sm pri" data-act="sxg" data-k="save"'+(n?" disabled":"")+">Save</button></div>"}
 
 /* ---------- the settings card in the task header, editable in place ---------- */
-var setPairs=(t,s)=>[["interaction",s.interaction],["research",s.levels.research],["planning",s.levels.planning],["execution",s.levels.execution],["review",s.review.points.length?s.review.points.join(", ")+" · "+s.levels.review+" · "+s.review.provider:"off"],["verify limit",vlimit(t,s)],["review limit",rlimit(t,s)]]; // no ask signal: it is in the Settings tab only ([ASK-SETTING-TEXT])
+var setPairs=(t,s)=>(s.lane==="fast"?[["lane","⚡ fast lane"]]:[]).concat([["interaction",s.interaction],["research",s.levels.research],["planning",s.levels.planning],["execution",s.levels.execution],["review",s.review.points.length?s.review.points.join(", ")+" · "+s.levels.review+" · "+s.review.provider:"off"],["verify limit",vlimit(t,s)],["review limit",rlimit(t,s)]]); // no ask signal: it is in the Settings tab only ([ASK-SETTING-TEXT])
 // [NO-SANDBOX-VISIBLE]: the line `sae status` prints when the task sends a writer job to the other harness
 var sxBypass=t=>{var b=t&&t.status&&t.status.bypass;return b?'<div class="byp" role="note">⚠ '+esc(b)+"</div>":""};
 function headerCard(t){var s=settingsOf(t);if(!s)return'<div class="card" aria-label="Settings"><span>settings.json is missing or invalid</span>'+sxBypass(t)+"</div>";
   if(sxRO())return'<div class="card" aria-label="Settings">'+setPairs(t,s).map(p=>"<div><span>"+p[0]+"</span> <b>"+esc(p[1])+"</b></div>").join("")+sxBypass(t)+"</div>";
   var sel=(k,opts,v)=>'<select data-act="hc" data-k="'+k+'" aria-label="'+k+'">'+opts.map(o=>sxOpt(o[0],v,o[1])).join("")+"</select>",pts=s.review.points,jobs=pts.find(x=>/-jobs$/.test(x)),lv=LEVELS.map(l=>[l,l]);
-  return'<div class="card hc" aria-label="Task settings"><div><span>interaction</span>'+sel("interaction",MODES.map(m=>[m,m]),s.interaction)+"</div>"+
+  return'<div class="card hc" aria-label="Task settings">'+(s.lane==="fast"?"<div><span>lane</span> <b>⚡ fast lane</b></div>":"")+"<div><span>interaction</span>"+sel("interaction",MODES.map(m=>[m,m]),s.interaction)+"</div>"+
    [["research","research"],["planning","planning"],["execution","execution"],["review-level","review"]].map(x=>"<div><span>"+x[1]+"</span>"+sel(x[0],lv,sxGet(s,SXR[x[0]].p))+"</div>").join("")+
    "<div><span>reviews</span>"+["spec","plan","jobs","integration"].map(p=>'<label><input type="checkbox" data-act="hcp" data-k="'+p+'"'+((p==="jobs"?jobs:pts.includes(p))?" checked":"")+">"+p+"</label>").join("")+
     (jobs?sel("jobs",[["selected-jobs","agent-selected"],["all-jobs","all jobs"]],jobs):"")+"</div>"+
