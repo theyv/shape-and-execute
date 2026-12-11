@@ -66,7 +66,8 @@ from .launch import (
     refuse_missing_cli,
     routing_exception,
 )
-from .park_story import INTEGRATION, limit_parked_jobs, mark_approach_check, park_stories, park_story, park_story_text
+from .fix_answers import mark_fix_answers
+from .park_story import INTEGRATION, limit_parked_jobs, park_stories, park_story, park_story_text
 from .prompts import EARLIER_RESULT_POINTER, build_prompt
 from .reviews import materialize_integration_review
 from .routing import easy_fallback_notice, model_text, resolve_model, routing_text, short_text
@@ -475,7 +476,8 @@ def cmd_dispatch(args) -> int:
         command_job = is_command_job(task, model["harness"])  # [WRITER-COMMAND]
         if command_job:
             attempt["launch"] = launch_record(task, job_id, model)  # [LAUNCH-RECORD]
-        mark_approach_check(task, job_id)  # [APPROACH-CHECK]: later fixes of the target get it too
+        if first:
+            mark_fix_answers(task, job_id)  # [EDGE-RESUME]: a resumed fix keeps its first decision
         earlier = empty_result_slot(task, job_id)  # the one place: collect accepts only a result this attempt writes
         job["attempts"].append(attempt)
         if card is not None and job_id in [b["id"] for b in card["jobs"]]:

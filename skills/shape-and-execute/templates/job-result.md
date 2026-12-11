@@ -23,6 +23,10 @@ resolved: []          # finding files of your job's resolves that you fixed or c
      implement: the review file and finding number, why it is wrong, the evidence.
      Delete when it does not apply. -->
 
+## Cause
+<!-- Only when your prompt carries the approach paragraph: one entry for each area, or
+     "no shared cause" and why. Delete otherwise. -->
+
 ## Approach proposal
 <!-- Only when a different approach would stop the same kind of finding from coming back.
      The approach in a few sentences, and why. Delete when it does not apply. -->

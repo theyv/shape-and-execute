@@ -28,6 +28,7 @@ from .common import (
 )
 from .config import cfg, load_config, max_review_rounds, max_verify_failures
 from .findings import close_resolved, resolution_notes
+from .fix_answers import missing_cause, proposal_judged_by
 from .fix_loop import EXECUTE_MD, accept_line, changes_required_lines, close_anyway_command, fix_job_command
 from .gitutil import find_root, git, run
 from .graph import (
@@ -114,6 +115,13 @@ def review_mark(task: Task, job_id: str) -> dict | None:
 
 def review_due(task: Task, job_id: str) -> bool:
     return bool((review_mark(task, job_id) or {}).get("reviewed"))
+
+
+def proposal_review(task: Task, job_id: str) -> str | None:
+    """[CAUSE-CHECK]: the target whose next review round judges an Approach proposal of the job:
+    the target of a fix of a review round, or the job itself when its review is due; None when no
+    review of the same target follows."""
+    return proposal_judged_by(task, job_id) or (job_id if review_due(task, job_id) else None)
 
 
 def planned_reviews(task: Task, config: dict | None = None) -> list[dict]:
@@ -558,6 +566,9 @@ def cmd_collect(args) -> int:
                              "failed: run the IF IT FAILS line that dispatch printed.")
         meta, body = split_frontmatter(text)
         status, summary, fields = interpret_result(job["kind"], meta, path)
+        refused = missing_cause(task, job_id, status, meta, body)
+        if refused:  # [CAUSE-REQUIRED]: before any change, so the fix stays running and unmerged
+            fail(EXIT_GATE, refused)
         disputed = disputed_findings(body)
         attempt = job["attempts"][-1] if job["attempts"] else {}
         attempt.update({"ended": iso()})
@@ -581,8 +592,8 @@ def cmd_collect(args) -> int:
         if disputed:
             out.append(f"{disputed} disputed finding{'s' if disputed > 1 else ''}: settle "
                        f"{'them' if disputed > 1 else 'it'} ({EXECUTE_MD}, Disputed findings). Read {path}.")
-        proposal = approach_proposal_line(path, body) if status == "done" else None
-        if proposal:  # [FIX-WORKER], audit 2026-11-20 proposal 3
+        proposal = approach_proposal_line(path, body, proposal_review(task, job_id)) if status == "done" else None
+        if proposal:  # [FIX-WORKER], [CAUSE-CHECK], audit 2026-11-20 proposal 3
             out.append(proposal)
         code = EXIT_OK
         recurring: list[str] = []

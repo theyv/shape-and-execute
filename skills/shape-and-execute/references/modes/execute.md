@@ -46,6 +46,7 @@ Repeat until `sae next` reports that all jobs are done.
      graph, or log a note and leave it.
    - `parked` → the decision flow below.
    - exit 4 (merge conflict) → `sae` added `INTEGRATE-<ID>`; it shows up in `sae next`.
+   - exit 3, no `## Cause` → resume the worker with the command `sae` prints.
    - "N disputed findings" → settle them (below).
    - "Closed finding …" → nothing to do: the job resolved it and `sae` committed the closure
      on the task branch. "Finding stays open: …" → the worker did not list it as resolved;
@@ -57,12 +58,16 @@ Repeat until `sae next` reports that all jobs are done.
      a finding that needs more care than the Project Stakes justify is
      `[beyond Project Stakes]`; log each finding you set aside with the `--let-go` line `sae`
      prints. For the rest, add one fix job with the printed command; split a round only
-     when its findings touch unrelated parts and one job would not fit one context. The fix
-     job names each finding's `Expected` and every `Also in` place, never only one
-     instance, and each "do not" in it says "because …". With nothing left to fix, accept
-     the review with the printed command (`sae merge --accept-review` or
-     `sae accept-review`) when the mode lets you decide. A change of approach, or an
-     Approach proposal that `sae collect` reports, is a decision (below).
+     when its findings touch unrelated parts and one job would not fit one context, and
+     give each fix job its findings with `--findings`. The fix job names each finding's
+     `Expected` and every `Also in` place, never only one instance, and each "do not" in it
+     says "because …". For findings `sae collect` marked recurring, it names the area and
+     its findings, not only the symptoms, and never asks for the "smallest" or "minimal"
+     change. With nothing left to fix, accept the review with the printed command
+     (`sae merge --accept-review` or `sae accept-review`) when the mode lets you decide. A
+     change of approach is a decision (below), and so is an Approach proposal that
+     `sae collect` calls one; when it says the next review judges the proposal, triage that
+     review's finding instead.
 4. While anything waits for the user, keep dispatching independent jobs.
 
 **Holds and changes.** On the user's word: a hold after any job (`sae hold <task> <ID>`,

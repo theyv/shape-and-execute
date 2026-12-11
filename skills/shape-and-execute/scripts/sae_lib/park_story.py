@@ -1,7 +1,7 @@
-"""Guidance in a fix loop: the approach check near the round limit ([APPROACH-CHECK]), the
-Approach proposal of a fix result ([FIX-WORKER]) and the story of a park at the round limit
-([PARK-STORY]). Everything here reads the task's files; only `mark_*` write, and only the
-writing commands call them (dispatch, collect)."""
+"""Guidance in a fix loop: the round a fix job answers, the Approach proposal of a result
+([FIX-WORKER], [CAUSE-CHECK]) and the story of a park at the round limit ([PARK-STORY]).
+Everything here reads the task's files; only `mark_*` write, and only the writing commands call
+them (collect)."""
 
 from __future__ import annotations
 
@@ -22,8 +22,11 @@ PARK_OPENING = ("Parked at the round limit: the choice is the user's, in every m
 # Audit 2026-11-20, proposal 3: `sae collect` of a done result with an Approach proposal.
 APPROACH_PROPOSAL_COLLECT = ("Approach proposal in {path}: read that section; it is a decision "
                              f"({EXECUTE_MD}, Decision flow).")
+# [CAUSE-CHECK]: `sae collect` of a done result with an Approach proposal that a review of the
+# same target will judge; the triage of that review's finding is the decision.
+APPROACH_PROPOSAL_REVIEWED = ("Approach proposal in {path}: the next review round of {target} judges it. "
+                              "Decide nothing now; triage the finding it raises.")
 INTEGRATION = "integration"
-INTEGRATION_LABEL = "REVIEW-INTEGRATION"  # the target name in the approach paragraph of an integration fix
 
 
 # ------------------------------------------------------------------- fix rounds
@@ -40,9 +43,13 @@ def fix_key(task: Task, fix_id: str) -> str | None:
 
 
 def answered_round(task: Task, fix_id: str, events: list[dict] | None = None) -> str | None:
-    """The changes-required review round a fix job answers. An integration fix names it in
-    `fix_of`; a job fix answers the last changes-required round of its target that completed
-    before the fix was added (events.jsonl keeps the order)."""
+    """The changes-required review round a fix job answers: the one `sae job add` stored
+    (`answers`). A fix added before sae stored it: an integration fix names it in `fix_of`; a job
+    fix answers the last changes-required round of its target that completed before the fix was
+    added (events.jsonl keeps the order)."""
+    answers = task.jobs[fix_id].get("answers")
+    if answers is not None:
+        return answers.get("round")
     key = fix_key(task, fix_id)
     if key == INTEGRATION:
         return task.jobs[fix_id]["fix_of"]
@@ -58,52 +65,16 @@ def answered_round(task: Task, fix_id: str, events: list[dict] | None = None) ->
     return last
 
 
-def changes_count(task: Task, key: str, up_to: str | None = None) -> int:
-    """Changes-required rounds of a target, up to and including `up_to` when given."""
-    rounds = review_rounds(task, key)
-    if up_to in rounds:
-        rounds = rounds[:rounds.index(up_to) + 1]
-    return sum(1 for r in rounds if requires_changes(task.jobs[r]))
+def changes_count(task: Task, key: str) -> int:
+    """Changes-required rounds of a target."""
+    return sum(1 for r in review_rounds(task, key) if requires_changes(task.jobs[r]))
 
 
 def fixes_of(task: Task, key: str) -> list[str]:
     return [i for i in task.jobs if task.jobs[i].get("fix_of") and fix_key(task, i) == key]
 
 
-# -------------------------------------------------------------- approach check
-
-def approach_check(task: Task, fix_id: str) -> dict | None:
-    """[APPROACH-CHECK]: the fill-ins of the approach paragraph for a fix job, or None. Due when
-    the fix answers changes-required round k with k >= N - 1 (N = max-review-rounds now), and
-    from then on for every fix of the same target: once an earlier fix got the paragraph, or a
-    round of the target parked it at the limit, whatever N is raised to."""
-    key = fix_key(task, fix_id)
-    answered = answered_round(task, fix_id) if key else None
-    if not answered or answered not in task.jobs:
-        return None
-    k = changes_count(task, key, answered)
-    limit = max_review_rounds(task.settings)
-    sticky = (any(task.jobs[r].get("limit_park") for r in review_rounds(task, key))
-              or any(task.jobs[f].get("approach_check") for f in fixes_of(task, key) if f != fix_id)
-              or task.jobs[fix_id].get("approach_check"))
-    if k < limit - 1 and not sticky:
-        return None
-    rounds = review_rounds(task, key)
-    earlier = [r for r in rounds[:rounds.index(answered) + 1] if requires_changes(task.jobs[r])]
-    return {"fix": k, "target": INTEGRATION_LABEL if key == INTEGRATION else key, "round": answered,
-            # the next changes-required round parks; after a raise, at the new limit
-            "max_rounds": max(limit, k + 1), "earlier_rounds": [str(result_file(task, r)) for r in earlier]}
-
-
-def mark_approach_check(task: Task, fix_id: str) -> dict | None:
-    """`sae dispatch`: record on the fix job that its prompt carries the approach paragraph, so
-    every later fix of its target gets it too."""
-    check = approach_check(task, fix_id)
-    if check:
-        task.jobs[fix_id]["approach_check"] = {"round": check["round"], "fix": check["fix"],
-                                               "max_rounds": check["max_rounds"]}
-    return check
-
+# ------------------------------------------------------------------ round limit
 
 def mark_limit_park(task: Task, review_id: str) -> None:
     """`sae collect`: the review round parked its target (a job or the task) at the round limit."""
@@ -117,18 +88,27 @@ def approach_proposal(path: Path) -> bool:
     return has_content(md_section(split_frontmatter(read(path))[1], "Approach proposal"))
 
 
-def approach_proposal_line(path: Path, body: str) -> str | None:
-    """The `sae collect` line for a done result with a non-empty `## Approach proposal`."""
-    return APPROACH_PROPOSAL_COLLECT.format(path=path) if has_content(md_section(body, "Approach proposal")) else None
+def approach_proposal_line(path: Path, body: str, judged_by: str | None) -> str | None:
+    """The `sae collect` line for a done result with a non-empty `## Approach proposal`: the next
+    review of `judged_by` judges it, or, with no review to follow, it is a decision."""
+    if not has_content(md_section(body, "Approach proposal")):
+        return None
+    if judged_by:
+        return APPROACH_PROPOSAL_REVIEWED.format(path=path, target=judged_by)
+    return APPROACH_PROPOSAL_COLLECT.format(path=path)
 
 
 def proposal_results(task: Task, review_id: str) -> list[Path]:
-    """[FIX-WORKER]: the results of the fix jobs of the previous round that hold an Approach
-    proposal, for the prompt of review round `review_id`."""
+    """[FIX-WORKER], [CAUSE-CHECK]: the results with an Approach proposal that review round
+    `review_id` judges: the job's own result in its first round, else those of the fix jobs of
+    the previous round."""
     key = task.jobs[review_id].get("target")
     rounds = review_rounds(task, key) if key else []
-    if review_id not in rounds or rounds.index(review_id) == 0:
+    if review_id not in rounds:
         return []
+    if rounds.index(review_id) == 0:
+        own = result_file(task, key) if key in task.jobs else None
+        return [own] if own and approach_proposal(own) else []
     previous = rounds[rounds.index(review_id) - 1]
     events = task.events()
     found = []
