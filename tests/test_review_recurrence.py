@@ -133,11 +133,13 @@ class RecurrenceCollectTests(ReviewFlowCase):
                 (4, "minor", "`src/store.py:7` and see first.py."),
                 (5, "major", "`specs.md:2` and `.tasks/example/jobs/CORE.md:4`"),
                 (6, "major", "CacheTests.testRetry"),
-                (7, "major", "See tracked.py and side.py."),
+                (7, "major", "See tracked.py and elsewhere.py."),
             ])
             self.assertEqual(marks, [])
             self.assertNotIn("is recurring", out.stderr)
-            self.collect_findings(sb, task, slug, "REVIEW-SIDE", "SIDE", [(1, "major", "src/side.py:3")])
+            self.collect_findings(sb, task, slug, "REVIEW-SIDE", "SIDE", [
+                (1, "major", "src/side.py:3 and src/elsewhere.py:5"),
+            ])
             self.fix(sb, task, slug, "CORE-FIX-1", "CORE")
             marks, out = self.collect_findings(sb, task, slug, "REVIEW-CORE-2", "CORE", [
                 (1, "major", "See notice.py and CacheTests.testRetry."),
@@ -148,7 +150,7 @@ class RecurrenceCollectTests(ReviewFlowCase):
                 (6, "major", "`src/side.py:3`"),
                 (7, "major", "`src/store.py:25`"),
                 (8, "major", "`CacheTests.testRetry`"),
-                (9, "major", "See `tracked.py` and side.py."),
+                (9, "major", "See `tracked.py` and elsewhere.py."),
             ])
             self.assertEqual(marks, [
                 {"number": "1", "files": ["src/notice.py"], "earlier": [{"round": 1, "number": "3"}]},
