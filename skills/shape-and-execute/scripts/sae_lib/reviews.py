@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 from .common import (
@@ -46,6 +47,7 @@ from .markdown import md_section, split_frontmatter, strip_html_comments
 from .park_story import INTEGRATION, PARK_OPENING, approach_proposal_line, mark_limit_park
 from .launch import command_tokens
 from .prompts import harness_output_files
+from .review_findings import recurring_findings, recurrence_lines
 from .routing import override_key, resolve_model
 from .session_tokens import record_session_snapshot
 from .tasks import Task, as_list, job_meta, open_task, parked_reason, result_file
@@ -583,6 +585,7 @@ def cmd_collect(args) -> int:
         if proposal:  # [FIX-WORKER], audit 2026-11-20 proposal 3
             out.append(proposal)
         code = EXIT_OK
+        recurring: list[str] = []
         task.event("job.collected", job=job_id, attempt=attempt.get("n"), status=status, summary=summary,
                    tokens=attempt.get("tokens"), duration_s=attempt.get("duration_s"), disputed=disputed)
         if task.phase == "executing":
@@ -600,7 +603,8 @@ def cmd_collect(args) -> int:
         elif status == "done":
             job["status"] = "done"
             if job["kind"] == "review":
-                code = apply_review(task, job_id, config, out)
+                code = apply_review(task, job_id, text, config, out)
+                recurring = list(recurrence_lines(job.get("recurring_findings", [])))
         elif status == "failed":
             job["status"] = "failed"
         else:
@@ -611,7 +615,11 @@ def cmd_collect(args) -> int:
         materialize_integration_review(task, out)
         emit(args, "\n".join(out), {"job": job_id, "status": job["status"], "summary": summary, "exit": code,
                                     "disputed": disputed, "approach_proposal": bool(proposal),
-                                    "messages": out[1:]})
+                                    "messages": out[1:] + recurring})
+        if not args.json:
+            # Keep the existing status and park guidance together on stdout.
+            for line in recurring:
+                print(line, file=sys.stderr)
     return code
 
 
@@ -662,9 +670,11 @@ def collect_checked_job(task: Task, job_id: str, meta: dict, config: dict | None
     return EXIT_OK
 
 
-def apply_review(task: Task, review_id: str, config: dict | None, out: list[str]) -> int:
+def apply_review(task: Task, review_id: str, text: str, config: dict | None, out: list[str]) -> int:
     review = task.jobs[review_id]
     target, verdict = review.get("target"), review.get("verdict")
+    if target == "integration" or target in task.jobs:
+        review["recurring_findings"] = recurring_findings(task, review_id, text, config)
     model = review["attempts"][-1] if review["attempts"] else {}
     task.event("review.completed", job=review_id, target=target, round=review.get("round") or 1,
                provider=model.get("harness"), model=model.get("model"), effort=model.get("effort"), verdict=verdict)

@@ -9,9 +9,10 @@ import re
 from pathlib import Path
 
 from .config import max_review_rounds
-from .fix_loop import EXECUTE_MD, FINDING_HEADING_RE, accept_line, close_anyway_command, fix_job_command
+from .fix_loop import EXECUTE_MD, accept_line, close_anyway_command, fix_job_command
 from .graph import fix_target, integration_parked, requires_changes, review_rounds
 from .markdown import has_content, md_section, split_frontmatter, strip_html_comments
+from .review_findings import review_finding_blocks
 from .tasks import Task, job_file, result_file
 
 # Audit 2026-11-20, proposal 2 (owner accepted): the opening of every park message at the round
@@ -156,32 +157,13 @@ def result_summary(path: Path) -> str | None:
     return summary or None
 
 
-FIELD_RE = re.compile(r"^\*\*([^*]+?):?\*\*:?\s*(.*)$")
-
-
 def round_findings(path: Path) -> list[dict]:
-    """`{number, title, suggested_fix}` of each finding of a review file; only titles and
-    suggested fixes, never evidence."""
-    body = split_frontmatter(read(path))[1]
-    found: list[dict] = []
-    field = None
-    for line in strip_html_comments(md_section(body, "Findings") or "").splitlines():
-        stripped = line.strip()
-        heading = FINDING_HEADING_RE.match(stripped) if stripped.startswith("###") else None
-        if heading:
-            found.append({"number": heading.group(1), "title": heading.group(2).strip(), "suggested_fix": None})
-            field = None
-            continue
-        m = FIELD_RE.match(stripped)
-        if m:
-            field = m.group(1).strip().lower()
-            if field == "suggested fix" and found:
-                found[-1]["suggested_fix"] = m.group(2).strip() or None
-        elif stripped and field == "suggested fix" and found:
-            found[-1]["suggested_fix"] = " ".join(filter(None, [found[-1]["suggested_fix"], stripped]))
-        elif not stripped:
-            field = None
-    return [f for f in found if not f["title"].startswith("<")]
+    """The findings and suggested fixes shown in the park story."""
+    return [
+        {"number": finding.number, "title": finding.title,
+         "suggested_fix": finding.field("suggested fix")}
+        for finding in review_finding_blocks(read(path))
+    ]
 
 
 DO_NOT_RE = re.compile(r"\b(do not|don't|never)\b", re.I)

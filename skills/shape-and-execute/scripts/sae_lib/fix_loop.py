@@ -9,7 +9,7 @@ import re
 from .common import EXIT_OK, EXIT_USAGE, WRITER_KINDS, changed_by, emit, fail, iso, read_text
 from .gitutil import find_root
 from .graph import fix_target, is_dropped, last_changes_round, last_round, requires_changes, review_rounds
-from .markdown import md_section, split_frontmatter, strip_html_comments
+from .review_findings import review_finding_blocks
 from .tasks import Task, open_task, result_file
 
 # Pointers into the skill's files name the path relative to the skill folder.
@@ -230,19 +230,9 @@ def register_accept_review(sub, command) -> None:
 
 # ------------------------------------------------------------------ final report
 
-FINDING_HEADING_RE = re.compile(r"^###\s+(?:(\d+)[.)]\s*)?(.+?)(?:\s+[—–-]+\s+(?:blocking|major|minor)\b.*)?\s*$",
-                                re.I)
-
-
 def review_findings(text: str | None) -> list[tuple[str | None, str]]:
-    """(number, title) of each `### <n>. <title> — <severity>` under `## Findings` of a review."""
-    section = md_section(split_frontmatter(text or "")[1], "Findings") or ""
-    found = []
-    for line in strip_html_comments(section).splitlines():
-        m = FINDING_HEADING_RE.match(line.strip())
-        if m and not m.group(2).startswith("<"):
-            found.append((m.group(1), m.group(2).strip()))
-    return found
+    """(number, title) of each finding under `## Findings` of a review."""
+    return [(finding.number, finding.title) for finding in review_finding_blocks(text)]
 
 
 LET_GO_RE = re.compile(r"^\s*(?:finding\s*)?#?(\d+)\.?\s*:\s*(.*)$", re.I | re.S)
