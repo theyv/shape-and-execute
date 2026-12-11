@@ -27,7 +27,7 @@ from .config import PHASE_DIFFICULTIES, ask_signal, effective_routing, flatten_s
 from .gitutil import find_root
 from .graph import active_holds, hold_active, release_command, review_rounds
 from .markdown import md_section, split_frontmatter, strip_html_comments
-from .routing import TASK_TARGETS, resolve_model, route, short_text
+from .routing import TASK_TARGETS, ready_routing, route
 from .tasks import Task, is_generated, job_file, open_task
 
 # ---------------------------------------------------------------- next-step card
@@ -112,6 +112,8 @@ def settings_snapshot(task: Task, config: dict | None) -> dict:
                     snap[f"routing {harness} {phase} {level} {difficulty}"] = text
     for key, value in (task.info.get("overrides") or {}).items():
         snap[f"override {key}"] = " · ".join(str(value[k]) for k in ("harness", "model", "effort") if value.get(k))
+    for key, value in (task.info.get("fix_overrides") or {}).items():
+        snap[f"writer rule {key}"] = " · ".join(value[k] for k in ("harness", "model", "effort") if value.get(k))
     for key, value in (task.info.get("holds") or {}).items():
         snap[f"hold after {key}"] = "set"
     for job_id, job in task.jobs.items():
@@ -121,7 +123,7 @@ def settings_snapshot(task: Task, config: dict | None) -> dict:
 
 
 # Snapshot keys that a card recorded by an older sae lacks: their absence is no change.
-LATER_SNAPSHOT_KEYS = ("ask_signal", "max_review_rounds")
+LATER_SNAPSHOT_KEYS = ("ask_signal", "max_review_rounds", "fix_provider")
 
 
 def last_snapshot(old: dict, new: dict | None = None) -> dict:
@@ -177,10 +179,10 @@ def next_step_card(task: Task, config: dict | None, ready: list[str]) -> dict | 
     blocks = []
     for job_id in jobs:
         try:
-            model = short_text(resolve_model(task, job_id, config, exact=False)) if config else "(no user config)"
+            routing = ready_routing(task, job_id, config) if config else {"model": "(no user config)"}
         except SaeError as exc:
-            model = f"(routing error: {str(exc).splitlines()[0]})"
-        blocks.append({"id": job_id, "model": model, "purpose": purpose(task, job_id)})
+            routing = {"model": f"(routing error: {str(exc).splitlines()[0]})"}
+        blocks.append({"id": job_id, **routing, "purpose": purpose(task, job_id)})
     unreviewed = unreviewed_flagged(task) if (start or task.phase == "planning") else []
     count = f"{len(jobs)} job" + ("" if len(jobs) == 1 else "s")
     title = f"NEXT STEP · {', '.join(labels)} · {count}"
@@ -191,7 +193,10 @@ def next_step_card(task: Task, config: dict | None, ready: list[str]) -> dict | 
         return card
     lines = [title, ""]
     for block in blocks:
-        lines += [f"  {block['id']}", f"  {block['model']}", f"  {block['purpose']}", ""]
+        lines += [f"  {block['id']}", f"  {block['model']}"]
+        if block.get("routing_error"):
+            lines.append(f"  {block['routing_error']}")
+        lines += [f"  {block['purpose']}", ""]
     if last is None:
         lines.append("First next-step card of this task.")
     elif changes:

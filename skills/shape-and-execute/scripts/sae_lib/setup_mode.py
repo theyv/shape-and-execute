@@ -48,6 +48,7 @@ from .config import (
     effective_cell,
     effective_routing,
     fallback_line,
+    fix_provider,
     flatten_routing,
     is_routing_key,
     load_config,
@@ -354,7 +355,8 @@ def config_text(config: dict) -> list[str]:
     lines += ["", "Defaults for new tasks:",
               f"  interaction: {defaults.get('interaction')}",
               "  levels: " + ", ".join(f"{k} {v}" for k, v in (defaults.get("levels") or {}).items()),
-              f"  review: {', '.join(review.get('points') or []) or 'off'} · {provider_text(review.get('provider'))}"]
+              f"  review: {', '.join(review.get('points') or []) or 'off'} · {provider_text(review.get('provider'))}",
+              f"  fix provider: {fix_provider(defaults)}"]
     for path, entry in (config.get("projects") or {}).items():
         lines.append(f"Project {path}:")
         lines += [f"  {k} = {json.dumps(v)}" for k, v in flatten_project(entry).items()]
@@ -449,7 +451,9 @@ def cmd_project_show(args) -> int:
     config = load_config()
     key, entry = project_for_cwd(config)
     flat = flatten_project(entry)
-    global_flat = flatten_project({"defaults": config.get("defaults") or {}, "routing": config.get("routing") or {}})
+    defaults = config.get("defaults") or {}
+    global_flat = flatten_project({"defaults": defaults, "routing": config.get("routing") or {}})
+    global_flat["fixer"] = fix_provider(defaults)
     lines = [f"Project: {key}"]
     if not flat:
         lines.append("No project values: new tasks use the global defaults and routing.")

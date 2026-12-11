@@ -12,6 +12,25 @@ from pathlib import Path
 from saetest import SaeTestCase
 from test_adr_index import index_problems
 from test_resolves import closed_md, finding, planned, run_writer, triage_open
+from test_reviews import ReviewFlowCase
+
+
+class IntegrationFixRoutingTests(ReviewFlowCase):
+    def test_integration_fix_defaults_to_the_orchestrator_then_uses_task_provider(self):
+        sb = self.sandbox(provider="codex")
+        task = self.integration_task(sb, "fix-integration")
+        review = self.review(sb, task, "fix-integration", "REVIEW-INTEGRATION", "integration", "changes-required")
+        self.assertEqual(review["harness"], "codex")
+        sb.sae("job", "add", "fix-integration", "FIX", "--kind", "implementation",
+               "--fix-of", "REVIEW-INTEGRATION", "--reason", "Review finding")
+        sb.job_file(task, "FIX")
+        ready = sb.json("next", "fix-integration")["ready"][0]
+        self.assertEqual(ready["routing"]["harness"], "claude")
+        self.assertEqual(ready["routing"]["provenance"]["harness"]["source"], "orchestrator")
+        sb.sae("set", "fix-integration", "fixer=codex")
+        dispatch = sb.json("dispatch", "fix-integration", "FIX")
+        self.assertEqual(dispatch["harness"], "codex")
+        self.assertEqual(dispatch["provenance"]["harness"]["source"], "task-fix-provider")
 
 
 class UncommittedHomeFindingTests(SaeTestCase):

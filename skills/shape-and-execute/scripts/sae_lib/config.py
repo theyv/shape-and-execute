@@ -39,6 +39,8 @@ from .gitutil import run
 
 CONFIG_SCHEMA = 2
 REVIEW_PROVIDERS = HARNESSES + ("cross-harness",)
+INHERIT_FIX_PROVIDER = "inherit-job"
+FIX_PROVIDERS = (INHERIT_FIX_PROVIDER, *HARNESSES)
 TASK_DIFFICULTIES = ("normal", "hard")
 TIERS = ("L1", "L2", "L3", "L4")
 # Task setting `ask_signal` ([ASK-SETTING]): on, off, or absent (unset). Unset follows the
@@ -552,9 +554,8 @@ def validate_config(data, catalog: list[dict] | None = None) -> list[str]:
     if need(isinstance(defaults, dict), "defaults missing"):
         errors.extend(f"defaults.{e}" for e in settings_errors(defaults_as_settings(defaults)))
         provider = (defaults.get("review") or {}).get("provider") if isinstance(defaults.get("review"), dict) else None
-        configured = set((data.get("models") or {}) if isinstance(data.get("models"), dict) else ())
-        if provider in HARNESSES and provider not in configured:
-            errors.append(f"defaults.review.provider is {provider}, but models.{provider} is missing")
+        errors += provider_configuration_errors(data, provider, "defaults.review.provider")
+        errors += provider_configuration_errors(data, defaults.get("fix_provider"), "defaults.fix_provider")
     projects = data.get("projects", {})
     if need(isinstance(projects, dict), "projects must be an object"):
         for path, entry in projects.items():
@@ -578,19 +579,27 @@ def validate_config(data, catalog: list[dict] | None = None) -> list[str]:
     return errors
 
 
+def provider_configuration_errors(config: dict, provider, where: str) -> list[str]:
+    if provider in HARNESSES:
+        for section in ("models", "routing"):
+            if not isinstance(config.get(section), dict) or provider not in config[section]:
+                return [f"{where} is {provider}, but {section}.{provider} is missing"]
+    return []
+
+
 # the integer limits of settings.json, each 1 to 10: the failed verify runs and the review rounds
 LIMIT_KEYS = ("max_verify_failures", "max_review_rounds")
 
 
 def defaults_as_settings(defaults: dict) -> dict:
     skeleton = {"schema": SCHEMA_VERSION, **{k: defaults.get(k) for k in ("interaction", "levels", "review")}}
-    for key in LIMIT_KEYS:
+    for key in (*LIMIT_KEYS, "fix_provider"):
         if key in defaults:
             skeleton[key] = defaults[key]
     return skeleton
 
 
-PROJECT_DEFAULT_KEYS = ("interaction", "levels", "review", *LIMIT_KEYS)
+PROJECT_DEFAULT_KEYS = ("interaction", "levels", "review", "fix_provider", *LIMIT_KEYS)
 
 
 def project_errors(config: dict, path: str, entry) -> list[str]:
@@ -607,6 +616,8 @@ def project_errors(config: dict, path: str, entry) -> list[str]:
         errors += [f"{where}.defaults.{k}: unknown key" for k in defaults if k not in PROJECT_DEFAULT_KEYS]
         merged = merge_defaults(config.get("defaults") or {}, defaults)
         errors += [f"{where}.defaults: {e}" for e in settings_errors(defaults_as_settings(merged))]
+        if "fix_provider" in defaults:
+            errors += provider_configuration_errors(config, defaults["fix_provider"], f"{where}.defaults.fix_provider")
     errors += level_routing_errors(config, entry.get("routing"), f"{where}.routing",
                                    routing_layers(config, project=entry))
     return errors
@@ -621,6 +632,7 @@ def new_task_settings(config: dict, root: Path | None = None) -> dict:
     settings = {"schema": SCHEMA_VERSION, "interaction": cfg({"defaults": defaults}, "defaults.interaction"),
                 "levels": dict(cfg({"defaults": defaults}, "defaults.levels")),
                 "review": dict(cfg({"defaults": defaults}, "defaults.review")),
+                "fix_provider": fix_provider(defaults),
                 "max_verify_failures": defaults.get("max_verify_failures", DEFAULT_MAX_VERIFY_FAILURES),
                 "max_review_rounds": defaults.get("max_review_rounds", DEFAULT_MAX_REVIEW_ROUNDS)}
     errors = settings_errors(settings)
@@ -667,6 +679,8 @@ def settings_errors(s) -> list[str]:
             errors.append("review.points has duplicates")
         if review.get("provider") not in REVIEW_PROVIDERS:
             errors.append(f"review.provider must be one of {', '.join(REVIEW_PROVIDERS)}")
+    if fix_provider(s) not in FIX_PROVIDERS:
+        errors.append(f"fix_provider must be one of {', '.join(FIX_PROVIDERS)}")
     for key in LIMIT_KEYS:
         if key in s:
             value = s[key]
@@ -695,7 +709,7 @@ def settings_errors(s) -> list[str]:
 SET_KEYS = {
     "interaction": ("interaction",), "research": ("levels", "research"), "planning": ("levels", "planning"),
     "execution": ("levels", "execution"), "review-level": ("levels", "review"), "review": ("review", "points"),
-    "reviewer": ("review", "provider"), "max-verify-failures": ("max_verify_failures",),
+    "reviewer": ("review", "provider"), "fixer": ("fix_provider",), "max-verify-failures": ("max_verify_failures",),
     "max-review-rounds": ("max_review_rounds",), "task-difficulty": ("task_difficulty",),
 }
 ROUTING_KEYS_HELP = ("routing.<harness>.<phase>.<level>.<difficulty>=<model>:<effort>|<tier>|inherit, "
@@ -773,6 +787,10 @@ def placeholder_errors(data, where: str = "config") -> list[str]:
     return []
 
 
+def fix_provider(settings: dict) -> str:
+    return settings.get("fix_provider", INHERIT_FIX_PROVIDER)
+
+
 def task_difficulty(settings: dict) -> str:
     return settings.get("task_difficulty") or "normal"
 
@@ -819,6 +837,7 @@ def flatten_settings(s: dict) -> dict:
     review = s.get("review") or {}
     flat["review.points"] = review.get("points")
     flat["review.provider"] = review.get("provider")
+    flat["fix_provider"] = fix_provider(s)
     flat["max_verify_failures"] = max_verify_failures(s)
     flat["max_review_rounds"] = max_review_rounds(s)
     flat["task_difficulty"] = task_difficulty(s)
@@ -856,6 +875,9 @@ def settings_card(s: dict, harness: str | None = None, title: str = "Settings") 
             ("review points", ", ".join(points) or "off")]
     if points:
         rows.append(("review", f"{levels['review']} · {provider_text(s['review']['provider'], harness)}"))
+    provider = fix_provider(s)
+    if provider != INHERIT_FIX_PROVIDER:
+        rows.append(("fix provider", provider))
     rows.append(("task difficulty", task_difficulty(s)))
     if s.get("ask_signal"):  # shown when set; unset follows the interaction mode
         rows.append(("ask signal", s["ask_signal"]))

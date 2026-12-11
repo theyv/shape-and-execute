@@ -116,6 +116,18 @@ To see a demo, clone this repository and ask your agent to open the viewer
 
 ![The whole demo task in the viewer: 26 jobs from shape and plan through research, parallel implementation jobs with review and fix rounds, docs and validation, to the integration and finish. 19 jobs done, 3 running, 2.2M tokens, all on subagents.](docs/images/demo-task.webp)
 
+### Fix routing in the viewer
+
+A fix inherits the harness from its writer’s latest dispatch. The orchestrator’s harness
+is the default before the writer’s first dispatch and for integration fixes. The fix’s
+own routing cell supplies model and effort.
+
+Use **Settings → Task → Fix provider** to choose a harness for the task’s fixes.
+**Project** and **Global** set defaults for new tasks. Click the model on a writer
+or its review in the Plan graph to set a rule for that writer’s fixes. The rule can
+pin the model, effort, or both. **Default** restores inheritance from the task or
+writer. An override on an individual fix takes priority over the writer rule.
+
 ## For agents
 
 <details>
