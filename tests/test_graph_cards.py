@@ -5,7 +5,7 @@ faded cards, the added fill, tooltips and pinch zoom.
 Run from the repository root:  /usr/bin/python3 -m unittest discover -s tests -v
 Spec: [GRAPH-EDGE-HOVER], [GRAPH-NOT-YET], [GRAPH-JOB-CARD], [GRAPH-INTEGRATION-CARD],
 [GRAPH-PHASE-CARDS], [GRAPH-PLACEHOLDER-FINISH], [GRAPH-ADDED-FILL], [GRAPH-TOOLTIPS], [GRAPH-ZOOM],
-[WAIT-FRAMES] (the red frame), [EDGE-OLD-TASKS], [EDGE-ACCEPTED-REVIEW].
+[WAIT-FRAMES] (the red frame), [EDGE-ACCEPTED-REVIEW].
 """
 
 from __future__ import annotations
@@ -24,9 +24,6 @@ from test_viewer_server import ViewerServerCase, request, run_node
 
 sys.path.insert(0, str(SCRIPTS))
 
-DONE = SKILL_DIR.parents[1] / ".tasks" / "done"
-FINDINGS_DOCS = "2026-10-12-1846--sae-findings-docs"
-DOGFOOD = "2026-10-08-1733--sae-dogfood-fixes"
 NODE = shutil.which("node")
 
 # app.js and task-views.js in node: the card model of graph(), its edges, and the Plan tab's HTML
@@ -135,16 +132,6 @@ class GraphCardsCase(ViewerServerCase, ReviewFlowCase):
         self.assertTrue(answer["ok"], answer)
         return out["body"]
 
-    def copy_done(self, sb, *names: str) -> list[str]:
-        """Copies of finished tasks of this repository into the sandbox's .tasks/done/."""
-        found = ([n for n in names if (DONE / n).is_dir()] if names
-                 else sorted(p.name for p in DONE.iterdir() if p.is_dir()) if DONE.is_dir() else [])
-        if not found:
-            self.skipTest("no finished task records in .tasks/done/")
-        for name in found:
-            shutil.copytree(DONE / name, sb.repo / ".tasks" / "done" / name)
-        return found
-
 
 class ServerDataTests(GraphCardsCase):
     def test_shape_research_labels_leave_room_for_models_effort_and_overrides(self):
@@ -229,72 +216,12 @@ class ServerDataTests(GraphCardsCase):
         self.review(sb, ready, "ready", "REVIEW-CORE", "CORE", "pass")
         self.assertEqual(self.data(sb, ready)["finish"], {"state": "ready", "reason": None})
         sb.sae("finish", "ready")
-        self.assertEqual(self.data(sb, ready)["finish"], {"state": "done", "reason": None})
+        finished = self.data(sb, ready)
+        self.assertEqual(finished["finish"], {"state": "done", "reason": None})
+        graph = run_node(CARDS_JS, "app.js", "task-views.js", data=finished)
+        self.assertEqual(card(graph, "@finish")["st"], "✓ done")
+        self.assertIn('data-card="@finish"', graph["svg"])
 
-
-class FinishedTaskTests(GraphCardsCase):
-    def test_findings_docs_job_card_and_integration_card(self):
-        """[GRAPH-JOB-CARD], [GRAPH-INTEGRATION-CARD], [GRAPH-PHASE-CARDS], on a copy of sae-findings-docs."""
-        sb = self.sandbox()
-        self.copy_done(sb, FINDINGS_DOCS)
-        out = self.cards(sb, FINDINGS_DOCS)
-        ids = [c["id"] for c in out["cards"]]
-        for row_job in ("REVIEW-FINDINGS-RESOLVE", "FINDINGS-RESOLVE-FIX-1", "REVIEW-FINDINGS-RESOLVE-2",
-                        "REVIEW-INTEGRATION", "INTEGRATION-FIX-1", "REVIEW-INTEGRATION-2", "REVIEW-SPEC", "REVIEW-PLAN", "PLAN"):
-            self.assertNotIn(row_job, ids, "a review, a fix and the planner are rows or phase cards, not cards")
-        fr = card(out, "FINDINGS-RESOLVE")
-        self.assertEqual(rows(fr), [("Review 1", "✕", "mut"), ("Fix", "●", "done"), ("Review 2", "✓", "pass")])
-        self.assertEqual(fr["v"], "✓ pass · 2nd round")
-        self.assertIn("REVIEW-FINDINGS-RESOLVE · changes required, fixed", fr["rows"][0]["tip"])
-        it = card(out, "@integration")
-        self.assertEqual(rows(it), [("Review 1", "✕", "mut"), ("Fix", "●", "done"), ("Review 2", "✓", "pass")])
-        self.assertEqual(it["v"], "✓ pass · 2nd round")
-        self.assertTrue(it["tip"].startswith("Integration — "))
-        # the jobs that need the reviewed jobs get their edges from the cards; the planner's first jobs from Plan
-        edges = {(a, b) for a, b, _ in out["edges"]}
-        self.assertIn(("FINDINGS-RESOLVE", "FINDINGS-CLOSE"), edges)
-        self.assertIn(("@integration", "FINAL-VALIDATION"), edges)
-        self.assertIn(("@shape", "@plan"), edges)
-        self.assertIn(("@plan", "SKILLS-MOVE"), edges)
-        self.assertIn(("FINAL-VALIDATION", "@finish"), edges)
-        for phase in ("@shape", "@plan"):
-            self.assertEqual(card(out, phase)["st"], "✓ approved")
-        self.assertEqual(card(out, "@plan")["tk"], "293k tk · 26m")  # the planner and the plan review
-        self.assertEqual(card(out, "@finish")["st"], "✓ done")
-        self.assertIn('data-card="@finish"', out["svg"])
-        self.assertNotIn("Shaping and planning", out["plan"], "the phase cards replace the chips")
-
-    def test_a_finished_integration_attempt_shows_its_tokens_and_time(self):
-        """[GRAPH-INTEGRATION-CARD]: the card sums the tokens and time of its non-planned rows."""
-        sb = self.sandbox()
-        self.copy_done(sb, FINDINGS_DOCS)
-        data = self.data(sb, FINDINGS_DOCS)
-        jobs = data["state"]["jobs"]
-        for job_id in ("REVIEW-INTEGRATION", "INTEGRATION-FIX-1", "REVIEW-INTEGRATION-2"):
-            jobs[job_id]["attempts"] = []
-        jobs["REVIEW-INTEGRATION"]["attempts"] = [{"n": 1, "tokens": 60000, "duration_s": 720}]
-        it = card(run_node(CARDS_JS, "app.js", "task-views.js", data=data), "@integration")
-        self.assertEqual(it["tk"], "60k tk · 12m")
-        self.assertIn("60k tk · 12m", it["tip"])
-
-    def test_every_finished_task_renders_and_hover_links_only_its_own_edges(self):
-        """[EDGE-OLD-TASKS], [GRAPH-EDGE-HOVER]: every task in .tasks/done/ draws; on the 50 jobs of
-        sae-dogfood-fixes each card's links are its own edges and the cards at their ends."""
-        sb = self.sandbox()
-        names = self.copy_done(sb)
-        for name in names:
-            with self.subTest(task=name):
-                out = self.cards(sb, name)
-                self.assertNotIn("undefined", out["svg"])
-                self.assertNotIn("NaN", out["svg"])
-                self.assertEqual(card(out, "@finish")["st"], "✓ done")
-                if name == DOGFOOD:
-                    self.assertTrue(card(out, "@shape")["tk"] and card(out, "@plan")["tk"])
-                    for card_id, ln in out["links"]:
-                        own = [i for i, e in enumerate(out["edges"]) if card_id in e[:2]]
-                        self.assertEqual(ln["edges"], own)
-                        ends = {card_id} | {x for e in out["edges"] if card_id in e[:2] for x in e[:2]}
-                        self.assertEqual(set(ln["cards"]), ends)
 
 
 class LiveStateTests(GraphCardsCase):
@@ -494,34 +421,14 @@ class LiveStateTests(GraphCardsCase):
         self.assertNotIn(("@plan", "@finish"), edges)
         self.assertIn('class="e fb', out["svg"])
         self.assertNotIn("NaN", out["svg"])
-        # hover: the feedback edge is one of each card's edges
-        links = dict((c, ln) for c, ln in out["links"])
-        fb = [i for i, e in enumerate(out["edges"]) if e[2] == "fb"]
-        self.assertTrue(set(fb) <= set(links["A"]["edges"]) and set(fb) <= set(links["CHECK"]["edges"]))
-
-    def test_a_cycle_of_two_planned_roots_keeps_both_plan_and_finish_edges(self):
-        """[GRAPH-PHASE-CARDS], [GRAPH-PLACEHOLDER-FINISH]: A and B start the plan; A-FIX-1 needs REVIEW-B and B-FIX-1
-        needs REVIEW-A, so the cards fold into A ⇄ B. The Plan and Finish edges come from the job graph: both
-        cards start the graph and both hold a terminal fix."""
-        sb = self.sandbox()
-        task = self.planned(sb, "crossed", [("A", "implementation", "", ["--review"]), ("B", "implementation", "", ["--review"])],
-                            settings=["review=selected-jobs"])
-        for job in ("A", "B"):
-            self.run_writer(sb, task, "crossed", job)
-            self.review(sb, task, "crossed", f"REVIEW-{job}", job, "changes-required")
-        for job, other in (("A", "B"), ("B", "A")):
-            sb.sae("job", "add", "crossed", f"{job}-FIX-1", "--kind", "implementation", "--fix-of", job,
-                   "--needs", f"REVIEW-{other}", "--reason", f"REVIEW-{job}: changes required")
-            sb.job_file(task, f"{job}-FIX-1")
-        out = self.cards(sb, task)
-        edges = {(a, b): c for a, b, c in out["edges"]}
-        for job in ("A", "B"):
-            self.assertIn(("@plan", job), edges)
-            self.assertIn((job, "@finish"), edges)
-        self.assertEqual(sorted(c for (a, b), c in edges.items() if {a, b} == {"A", "B"}), ["", "fb"])
-        self.assertNotIn(("@plan", "@finish"), edges)
-        self.assertEqual(len(out["edges"]), len(edges), "no edge twice")
-        self.assertNotIn("NaN", out["svg"])
+        for card_id, links in out["links"]:
+            with self.subTest(card=card_id):
+                own_edges = [i for i, edge in enumerate(out["edges"]) if card_id in edge[:2]]
+                own_cards = {card_id}
+                for index in own_edges:
+                    own_cards.update(out["edges"][index][:2])
+                self.assertEqual(links["edges"], own_edges)
+                self.assertEqual(set(links["cards"]), own_cards)
 
     def test_a_cycle_with_an_edge_out_keeps_the_finish_edge_of_its_terminal_fix(self):
         """[GRAPH-PLACEHOLDER-FINISH]: A → REVIEW-A → CHECK → A-FIX-1 and CHECK → SIDE. A edge leaves the cycle

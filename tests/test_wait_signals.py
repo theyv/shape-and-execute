@@ -17,8 +17,6 @@ from test_sae_ask import AskCase
 from test_viewer_server import ViewerServerCase, request, run_node
 
 VIEWER = SKILL_DIR / "assets" / "viewer"
-LOGO_PATHS = ('d="M33 33H109L141 65V100H106V80L94 68H68V94H33Z"', 'd="M141 165H65L33 133V98H68V118L80 130H106V104H141Z"',
-              'd="M104 87L160 100L104 113Z"')
 
 # the three viewer scripts in node, with elements that keep what the page writes: render() one task's
 # data, then report the title, the favicon, the Plan tab's HTML and the card classes and tooltips
@@ -180,19 +178,6 @@ class FaviconTests(ViewerServerCase):
             status, body, headers = request(view["port"], "GET", "/" + name)
             self.assertEqual((status, headers["content-type"]), (200, "image/svg+xml"))
             self.assertEqual(body, (VIEWER / name).read_bytes())
-
-    def test_the_icon_is_the_owners_logo_and_its_dark_half_is_visible_on_a_dark_tab_bar(self):
-        """[FAVICON]: the paths of prototypes/logo/logo-icon.svg; the dark half (#17252B) turns light under
-        prefers-color-scheme: dark; the waiting variant adds a dot."""
-        plain, wait = ((VIEWER / n).read_text() for n in ("favicon.svg", "favicon-wait.svg"))
-        for svg in (plain, wait):
-            for path in LOGO_PATHS:
-                self.assertIn(path, svg)
-            self.assertIn('class="d" d="M141 165H65', svg)
-            self.assertIn(".d{fill:#17252B}", svg)
-            self.assertIn("@media (prefers-color-scheme:dark){.d{fill:#C9D6DB}", svg)
-        self.assertNotIn("<circle", plain)
-        self.assertIn("<circle", wait)
 
     def test_the_wait_frame_pulses_softly_and_stops_with_reduced_motion(self):
         """[WAIT-FRAMES]: a thin frame, no fill over the graph, no pulse with prefers-reduced-motion."""

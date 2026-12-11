@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from saetest import Sandbox, SaeTestCase, config_for, dispatch_workspace, schema1_config, write_codex_catalog  # noqa: E402
+from saetest import Sandbox, SaeTestCase, config_for, dispatch_workspace, write_codex_catalog  # noqa: E402
 
 # The harness's tier L3 and an alternative pair, per harness (fake models of saetest).
 L3 = {"claude": ("c-big", "c-big", "high"), "codex": ("core", "cx-2-core", "medium")}
@@ -253,37 +253,12 @@ class ModelListTests(RoutingTestCase):
 
 
 class SchemaOneTests(RoutingTestCase):
-    def test_schema_1_exits_2_and_setup_converts_it(self):
+    def test_schema_1_refers_the_user_to_setup(self):
         sb = self.sandbox()
-        sb.config.write_text(json.dumps(schema1_config(sb.worktrees)))
+        sb.config.write_text(json.dumps({"schema": 1}))
         out = sb.sae("new", "Old config", code=2).stderr
         self.assertIn("schema 1 (rungs and level maps)", out)
         self.assertIn("setup", out)
-        shown = sb.json("setup", "show")
-        proposal = shown["proposal"]
-        self.assertEqual(proposal["schema"], 2)
-        claude, codex = proposal["routing"]["claude"], proposal["routing"]["codex"]
-        self.assertTrue(claude["tiers_in_cells"])
-        self.assertEqual(claude["tiers"]["L2"], {"model": "c-big", "effort": "<choose>"})
-        self.assertEqual(codex["tiers"]["L1"], {"model": "cx-2-lite", "effort": "xhigh"})
-        self.assertEqual([m["model"] for m in proposal["models"]["claude"]], ["c-mid", "c-big"])
-        # efforts of Codex models come from the catalog
-        self.assertIn("ultra", proposal["models"]["codex"][1]["efforts"])
-        self.assertEqual(codex["tables"]["execution"]["balanced"]["hard"], {"tier": "L3"})
-        self.assertEqual(codex["tables"]["planning"]["economy"], {"normal": {"tier": "L1"}, "hard": {"tier": "L2"}})
-        self.assertEqual(codex["tables"]["review"]["premium"], {"normal": {"tier": "L3"}, "hard": {"tier": "L3"}})
-        text = sb.sae("setup", "show").stdout
-        self.assertIn("schema 1", text)
-        self.assertIn("claude · review", text)
-        # placeholders are refused; filled in, the conversion saves and sae works again
-        out = sb.sae("setup", "save", stdin=json.dumps(proposal), code=1).stderr
-        self.assertIn("<choose>", out)
-        for tier in claude["tiers"].values():
-            tier["effort"] = "high"
-        for entry in proposal["models"]["claude"]:
-            entry["efforts"] = ["low", "medium", "high"]
-        sb.sae("setup", "save", stdin=json.dumps(proposal))
-        sb.new_task("New config", "new-config")
 
 
 class SetupShowTests(RoutingTestCase):

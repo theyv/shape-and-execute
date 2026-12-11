@@ -401,21 +401,6 @@ class DiscoveryTests(SaeTestCase):
         sb.git("commit", "-q", "-m", "stale record")
         self.assertEqual(sb.json("status", "twice")["phase"], "executing")
 
-    def test_old_task_executing_in_place_continues_in_place(self):
-        """[EDGE-OLD-TASKS]: started by the old sae, no task worktree in its state."""
-        sb = self.sandbox()
-        task = plan(sb, "legacy", [("ONE", "")])
-        sb.git("switch", "-q", "-c", f"task/{task}")
-        state = sb.state(task)
-        state["task"].update({"phase": "executing", "git": True, "layout": "chain", "branch": f"task/{task}",
-                              "base": {"branch": "main", "commit": sb.git("rev-parse", "--short", "main")}})
-        (sb.task_dir(task) / "state.json").write_text(json.dumps(state))
-        out = sb.sae("start", "legacy").stdout
-        self.assertIn("Executes in place", out)
-        ws = dispatch_workspace(sb, task, "ONE")
-        self.assertEqual(ws, sb.repo)
-        self.assertEqual(list(sb.worktrees.iterdir()), [])
-
 
 if __name__ == "__main__":
     unittest.main()

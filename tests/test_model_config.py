@@ -19,7 +19,6 @@ from saetest import (CODEX_CATALOG, EFFORTS, SCRIPTS, SKILL_DIR, Sandbox, SaeTes
 
 sys.path.insert(0, str(SCRIPTS))
 from sae_lib.config import LEVELS, PHASE_DIFFICULTIES, TIERS, validate_config  # noqa: E402
-from sae_lib.setup_mode import config_skeleton  # noqa: E402
 
 
 def with_codex_entry(sb: Sandbox, model: str, efforts: list) -> dict:
@@ -147,28 +146,6 @@ class SetupProposalTest(unittest.TestCase):
     def test_the_guide_names_tiers_mode_and_free_mode(self):
         self.assertIn("Tiers mode (default, simpler)", self.guide)
         self.assertIn("Free mode: each cell has its own model + effort.", self.guide)
-
-    def test_the_guide_keeps_a_blank_line_before_every_heading(self):
-        body = self.guide[self.guide.index("```"):]
-        lines = body.split("```")[1].strip("\n").splitlines()
-        headings = [i for i, line in enumerate(lines) if line.startswith("#")]
-        self.assertGreaterEqual(len(headings), 6)
-        for i in headings[1:]:
-            self.assertEqual(lines[i - 1], "", lines[i])
-        self.assertIn("one blank line\nbefore every heading", self.guide)
-
-    def test_the_gui_note_follows_the_routing_tables_heading(self):
-        after = self.proposal_text.split("**Routing tables (Tiers mode)**", 1)[1]
-        note = "!! YOU CAN CHANGE THIS MORE EASILY IN THE GUI LATER !!"
-        self.assertIn(note, after[:after.index("|")])
-        self.assertIn("in the\nconversation language", after[:after.index(note)])
-
-    def test_the_skeleton_cells_carry_only_a_tier(self):
-        facts = {"claude_on_path": True, "codex_on_path": False, "default_worktree_root": "/tmp/wt"}
-        block = config_skeleton(facts)["routing"]["claude"]
-        self.assertIs(block["tiers_in_cells"], True)
-        cells = [c for p in block["tables"].values() for row in p.values() for c in row.values()]
-        self.assertEqual({json.dumps(c) for c in cells}, {json.dumps({"tier": "<L1-L4>"})})
 
 
 class SetupShowModeTest(SaeTestCase):

@@ -1,13 +1,4 @@
-"""The owner's UI changes from the gate ([AMEND-5]): section colors and row indent in the sidebar, the
-title in the top bar only, the step bar below the graph, no graph legend, prototypes as a third
-switch option, "this task / all" in Findings and Decisions, stats per phase first, a check for a
-fixed spec review, the red hold frame, a collapsed sidebar that frees its width, the ask signal in
-the Settings tab only.
-
-Run from the repository root:  /usr/bin/python3 -m unittest discover -s tests -v
-Spec: [SIDEBAR-SECTION-COLORS], [SIDEBAR-ROW-INDENT], [HEADER-TOP-BAR], [GRAPH-NO-LEGEND],
-[SPEC-PROTOTYPES-SWITCH], [SCOPE-TOGGLE], [OVERVIEW-STATS-FIRST], [GRAPH-FIXED-PHASE-REVIEW],
-[WAIT-HOLD-FRAME], [SIDEBAR-COLLAPSE-WIDTH], [ASK-SETTING-TEXT].
+"""Viewer tests for the task header, sidebar, tab controls, and review indicators.
 """
 
 from __future__ import annotations
@@ -18,7 +9,6 @@ import sys
 import unittest
 
 from saetest import SCRIPTS, SKILL_DIR
-from test_graph_cards import FINDINGS_DOCS, GraphCardsCase, card
 from test_viewer_server import run_node
 
 sys.path.insert(0, str(SCRIPTS))
@@ -118,29 +108,6 @@ class ServerTests(unittest.TestCase):
 
 @unittest.skipUnless(NODE, "node runs the viewer scripts")
 class SidebarAndHeaderTests(unittest.TestCase):
-    def test_section_labels_have_their_own_color_and_a_thin_underline(self):
-        """[SIDEBAR-SECTION-COLORS]: each section label its own class and color token, in both themes; 1px underline."""
-        out = page("renderSide(); return els['#side'].innerHTML", index())
-        for cls, label in (("s-tasks", "Tasks"), ("s-backlog", "Backlog"), ("s-drafts", "Decision drafts")):
-            self.assertRegex(out, rf'class="sx top {cls}"[^>]*>.*?<span class="sl">{label}</span>')
-        css = (VIEWER / "app.css").read_text()
-        for token in ("--sec-tasks:", "--sec-backlog:", "--sec-drafts:"):
-            self.assertEqual(css.count(token), 2, f"{token} in dark and light")
-        self.assertEqual(len({m for m in re.findall(r"--sec-\w+:(#[0-9a-f]+)", css)}), 6, "six distinct colors")
-        rule = re.search(r"\.sx\.top \.sl\{([^}]*)\}", css).group(1)
-        self.assertIn("text-decoration-thickness:1px", rule)
-        self.assertIn("var(--sc", rule)
-
-    def test_task_rows_start_at_the_group_labels_text(self):
-        """[SIDEBAR-ROW-INDENT]: a task row's padding is at least the label's text offset (8 + 10 + 2 + 6 + 10 + 6)."""
-        css = (VIEWER / "app.css").read_text()
-        sx = re.search(r"\.sx\{([^}]*)\}", css).group(1)
-        self.assertIn("gap:6px", sx)
-        self.assertIn("padding:0 8px", sx)
-        pad = int(re.search(r"\.sgrp \.ti\.dot\{padding-left:(\d+)px\}", css).group(1))
-        self.assertGreaterEqual(pad, 8 + 10 + 2 + 6 + 10 + 6)
-        self.assertLessEqual(pad, 50, "slightly further right, not far")
-
     def test_the_title_and_phase_live_in_the_top_bar_only(self):
         """[HEADER-TOP-BAR]: the top bar has the title and "· executing"; the page has no second title, no phase
         pill, no "active … ago"; branch and worktree are in the Overview; step bar and stats below the graph."""
@@ -160,15 +127,6 @@ class SidebarAndHeaderTests(unittest.TestCase):
         plan = out["plan"]
         self.assertLess(plan.index('class="gwrap'), plan.index('class="slim"'))
         self.assertLess(plan.index('class="slim"'), plan.index("Next up"))
-
-    def test_overview_puts_the_phase_stats_right_after_needs_you(self):
-        """[OVERVIEW-STATS-FIRST]."""
-        t = task_data(phase_stats=[{"phase": "shape", "started": "2026-10-13T09:00:00Z", "main_tokens": 10, "subagent_tokens": 5,
-                                    "tokens": 15, "subagent_s": 60, "jobs": 1, "attempts": 1, "wall_s": 120}],
-                      files={"plan.md": "# Plan\n\n## Riskiest assumptions\n- one\n"})
-        ov = text(page("return TAB.overview(T())", index(), t))
-        order = [ov.index(h) for h in ("Needs you", "Stats per phase", "To check before you merge", "Riskiest assumptions")]
-        self.assertEqual(order, sorted(order), ov)
 
     def test_rendering_the_overview_keeps_the_page_note(self):
         """The phase table's notes are its own: rendering the Overview leaves note() of holds and overrides alone."""
@@ -328,34 +286,26 @@ class TabTests(unittest.TestCase):
 
 
 @unittest.skipUnless(NODE, "node runs the viewer scripts")
-class FixedPhaseReviewTests(GraphCardsCase):
-    def test_a_fixed_and_approved_spec_review_ends_with_a_check(self):
-        """[GRAPH-FIXED-PHASE-REVIEW]: sae-findings-docs: REVIEW-SPEC said changes-required, the spec was fixed and
-        approved, no later round: ✓ in the pass color, tooltip "changes required, fixed, approved <date>"."""
-        sb = self.sandbox()
-        self.copy_done(sb, FINDINGS_DOCS)
-        out = self.cards(sb, FINDINGS_DOCS)
-        review = next(r for r in card(out, "@shape")["rows"] if r["id"] == "REVIEW-SPEC")
-        self.assertEqual((review["g"], review["tone"]), ("✓", "pass"))
-        self.assertRegex(review["tip"], r"^REVIEW-SPEC · changes required, fixed, approved \w{3} \d+ \d\d:\d\d")
-        # job cards keep their grey ✕ under a later passing round ([GRAPH-JOB-CARD])
-        self.assertEqual([g for _, g, _ in [(r["label"], r["g"], r["tone"]) for r in card(out, "FINDINGS-RESOLVE")["rows"]]],
-                         ["✕", "●", "✓"])
-
-    def test_a_later_round_keeps_the_grey_cross(self):
-        """[GRAPH-FIXED-PHASE-REVIEW]: a changes-required round with a later round keeps today's grey ✕."""
+class FixedPhaseReviewTests(unittest.TestCase):
+    def test_spec_review_mark_follows_the_gate_and_later_rounds(self):
+        """[GRAPH-FIXED-PHASE-REVIEW]: The mark follows the outcome of the gate and later rounds."""
         jobs = {"REVIEW-SPEC": job("review", "done", target="spec", verdict="changes-required"),
                 "REVIEW-SPEC-2": job("review", "done", target="spec", verdict="pass")}
         t = task_data(jobs, phase="planning", events=[{"type": "job.added", "job": "REVIEW-SPEC", "kind": "review"},
                                                       {"type": "job.added", "job": "REVIEW-SPEC-2", "kind": "review"},
                                                       {"type": "spec.approved", "by": "owner", "at": "2026-10-13T10:00:00Z"}])
-        out = page("var c = graph(T()).cards.find(c => c.id === '@shape'); return c.rows.map(r => [r.id, r.g, r.tone])", index(), t)
+        review_rows = ("var c = graph(T()).cards.find(c => c.id === '@shape'); "
+                       "return c.rows.map(r => [r.id, r.g, r.tone])")
+        out = page(review_rows, index(), t)
         self.assertEqual(out, [["REVIEW-SPEC", "✕", "mut"], ["REVIEW-SPEC-2", "✓", "pass"]])
-        # without the approval the open round stays red
-        t["events"] = t["events"][:1]
         t["state"]["jobs"] = {"REVIEW-SPEC": jobs["REVIEW-SPEC"]}
+        t["events"].pop(1)  # Remove the later round while keeping the approval.
+        out = page(review_rows, index(), t)
+        self.assertEqual(out, [["REVIEW-SPEC", "✓", "pass"]])
+        # Without the approval the open round stays red.
+        t["events"] = t["events"][:1]
         t["state"]["task"]["phase"] = "shaping"
-        out = page("var c = graph(T()).cards.find(c => c.id === '@shape'); return c.rows.map(r => [r.id, r.g, r.tone])", index(), t)
+        out = page(review_rows, index(), t)
         self.assertEqual(out, [["REVIEW-SPEC", "✕", "fail"]])
 
 

@@ -263,7 +263,7 @@ class SnapshotCommandTests(SaeTestCase):
 
 
 class PhaseStatsTests(unittest.TestCase):
-    """phase_stats on hand-made records: old tasks, a running phase, a phase change in another session."""
+    """Phase stats for a running task and a phase change in another session."""
 
     T0 = dt.datetime(2026, 10, 13, 10, 0, tzinfo=dt.timezone.utc)
 
@@ -273,28 +273,6 @@ class PhaseStatsTests(unittest.TestCase):
     def snap(self, minutes, session, total, before, phase) -> dict:
         return {"at": self.at(minutes), "type": "session.snapshot", "command": "x", "phase_before": before,
                 "phase": phase, "harness": "claude", "session": session, "total": total}
-
-    def test_old_task_without_snapshots(self):
-        state = {"task": {"phase": "done"}, "jobs": {
-            "SPEC-REVIEW": {"kind": "review", "target": "spec", "attempts": [
-                {"started": self.at(5), "tokens": 700, "duration_s": 30}]},
-            "ONE": {"kind": "implementation", "attempts": [
-                {"started": self.at(70), "tokens": 1000, "duration_s": 60},
-                {"started": self.at(80), "tokens": None, "duration_s": None}]}}}
-        events = [{"at": self.at(0), "type": "task.created"}, {"at": self.at(30), "type": "spec.approved"},
-                  {"at": self.at(50), "type": "plan.approved"},
-                  {"at": self.at(60), "type": "execution.started", "resumed": False},
-                  {"at": self.at(65), "type": "execution.started", "resumed": True},
-                  {"at": self.at(120), "type": "task.finished"}]
-        rows = {r["phase"]: r for r in session_tokens.phase_stats(state, events)}
-        self.assertEqual([rows[p]["wall_s"] for p in ("shape", "plan", "execution")], [1800, 1800, 3600])
-        self.assertEqual((rows["shape"]["subagent_tokens"], rows["shape"]["jobs"]), (700, 1))
-        self.assertEqual((rows["execution"]["subagent_tokens"], rows["execution"]["attempts"],
-                          rows["execution"]["jobs"], rows["execution"]["subagent_s"]), (1000, 2, 1, 60))
-        for row in rows.values():
-            self.assertIsNone(row["main_tokens"])
-            self.assertIsNone(row["tokens"])
-            self.assertEqual(row["main_note"], session_tokens.NOTE_NO_SNAPSHOT)
 
     def test_running_phase_and_phase_change_in_another_session(self):
         state = {"task": {"phase": "executing"}, "jobs": {}}
@@ -320,24 +298,6 @@ class PhaseStatsTests(unittest.TestCase):
         self.assertEqual([(r["phase"], r["wall_s"], r["running"]) for r in rows],
                          [("shape", 300, True), ("plan", None, False), ("execution", None, False)])
         self.assertEqual(rows[1]["main_note"], session_tokens.NOTE_NOT_STARTED)
-
-    def test_old_task_without_execution_started_attributes_by_kind_or_not_at_all(self):
-        state = {"task": {"phase": "done"}, "jobs": {
-            "SPEC-REVIEW": {"kind": "review", "target": "spec", "attempts": [{"started": self.at(5), "tokens": 700}]},
-            "PLAN-REVIEW": {"kind": "review", "target": "plan", "attempts": [{"started": self.at(40), "tokens": 300}]},
-            "ONE": {"kind": "implementation", "attempts": [{"started": self.at(70), "tokens": 900, "duration_s": 60}]},
-            "LOOK": {"kind": "research", "attempts": [{"started": self.at(75), "tokens": 50}]},
-            "REVIEW-ONE": {"kind": "review", "target": "ONE", "attempts": [{"started": self.at(80), "tokens": 20}]}}}
-        events = [{"at": self.at(0), "type": "task.created"}, {"at": self.at(30), "type": "spec.approved"},
-                  {"at": self.at(50), "type": "plan.approved"}, {"at": self.at(120), "type": "task.finished"}]
-        rows = {r["phase"]: r for r in session_tokens.phase_stats(state, events)}
-        self.assertEqual((rows["shape"]["subagent_tokens"], rows["shape"]["subagent_note"]), (700, None))
-        # before plan approval nothing runs in execution; implementation and job reviews run only there
-        self.assertEqual(rows["plan"]["subagent_tokens"], 300)
-        self.assertEqual((rows["execution"]["subagent_tokens"], rows["execution"]["jobs"]), (920, 2))
-        # research after plan approval may be in Plan or Execution: counted in neither
-        note = session_tokens.NOTE_UNATTRIBUTED.format(n=1)
-        self.assertEqual((rows["plan"]["subagent_note"], rows["execution"]["subagent_note"]), (note, note))
 
     def test_same_second_phase_change_resolves_by_event_order(self):
         same = self.at(30)

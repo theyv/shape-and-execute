@@ -2,7 +2,7 @@
 merge checks first, the table of stats per phase; the server's `git_lines` and `phase_stats`.
 
 Run from the repository root:  /usr/bin/python3 -m unittest discover -s tests -v
-Spec: [HEADER-SLIM], [GIT-LINES], [OVERVIEW-LAYOUT], [OVERVIEW-PHASE-STATS], [EDGE-OLD-TASKS].
+Spec: [HEADER-SLIM], [GIT-LINES], [OVERVIEW-LAYOUT], [OVERVIEW-PHASE-STATS].
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from saetest import SCRIPTS, SKILL_DIR
+from saetest import SCRIPTS
 from test_reviews import ReviewFlowCase
 from test_viewer_server import ViewerServerCase, request, run_node
 
@@ -26,8 +26,6 @@ sys.path.insert(0, str(SCRIPTS))
 from sae_lib.server import git_lines  # noqa: E402
 from sae_lib.session_tokens import phase_stats  # noqa: E402
 
-DONE = SKILL_DIR.parents[1] / ".tasks" / "done"
-FINDINGS_DOCS = "2026-10-12-1846--sae-findings-docs"
 NODE = shutil.which("node")
 
 # app.js and task-views.js in node: the slim header, the Overview tab and the phase cards of graph()
@@ -231,34 +229,6 @@ class PageTests(HeaderOverviewCase):
         self.assertIn("main session 1,000", page["shape"]["tip"])
         self.assertNotIn("main session unknown", text(page["overview"]))
 
-    def test_old_tasks_render_their_phase_rows_without_errors(self):
-        """[EDGE-OLD-TASKS]: every task in .tasks/done/ draws its header and Overview; missing numbers are "–"."""
-        found = sorted(p.name for p in DONE.iterdir() if p.is_dir()) if DONE.is_dir() else []
-        if not found:
-            self.skipTest("no finished task records in .tasks/done/")
-        sb = self.sandbox()
-        for name in found:
-            shutil.copytree(DONE / name, sb.repo / ".tasks" / "done" / name)
-        for name in found:
-            with self.subTest(task=name):
-                data = self.data(sb, name)
-                self.assertEqual([r["phase"] for r in data["phase_stats"]], ["shape", "plan", "execution"])
-                self.assertIsNone(data["git_lines"], "the sandbox has no task branch for a copied record")
-                page = self.page(data)
-                for part in (page["head"], page["overview"]):
-                    self.assertNotIn("undefined", part)
-                    self.assertNotIn("NaN", part)
-                    self.assertNotIn("null", text(part))
-                self.assertIn("✓ Finish", text(page["head"]))
-                ov = text(page["overview"])
-                self.assertIn("Stats per phase", ov)
-                self.assertIn("Final report", ov)
-                if any(r["started"] and r["main_tokens"] is None for r in data["phase_stats"]):
-                    self.assertIn("–", ov)
-                    self.assertIn("main session unknown", ov)
-                if name == FINDINGS_DOCS:
-                    self.assertEqual(page["plan"]["tk"], "293k tk · 26m")
-                    self.assertEqual(page["plan"]["l3"], "subagents only")
 
 
 if __name__ == "__main__":

@@ -417,25 +417,6 @@ class DoneFolderTests(SaeTestCase):
         self.assertEqual(sb.git("rev-parse", "main"), main_head)
         self.assertEqual(sb.json("status", "dropped")["phase"], "abandoned")
 
-    def test_old_task_executing_in_place_moves_to_done_at_finish(self):
-        """[EDGE-OLD-TASKS]: started by the old sae, no task worktree."""
-        sb = self.sandbox()
-        task = plan(sb, "legacy", ["ONE"])
-        sb.git("switch", "-q", "-c", f"task/{task}")
-        state = sb.state(task)
-        state["task"].update({"phase": "executing", "git": True, "layout": "chain", "branch": f"task/{task}",
-                              "base": {"branch": "main", "commit": sb.git("rev-parse", "--short", "main")}})
-        (sb.task_dir(task) / "state.json").write_text(json.dumps(state))
-        ws = dispatch_workspace(sb, task, "ONE")
-        sb.work(ws, "one.txt", "1\n", "ONE: work")
-        sb.result(task, "jobs/ONE.result.md", status="done", summary="one", validation="pass", changes="made")
-        sb.sae("collect", "legacy", "ONE")
-        sb.sae("finish", "legacy")
-        self.assertFalse((sb.repo / ".tasks" / task).exists())
-        self.assertIn(f".tasks/done/{task}/state.json",
-                      sb.git("ls-tree", "-r", "--name-only", f"task/{task}").splitlines())
-        self.assertEqual(sb.git("log", "--format=%s", "-1", "main"), "init")
-
     def test_finish_without_git_moves_the_folder_to_done(self):
         sb = self.sandbox(git=False)
         task = plan(sb, "plain", ["ONE"])

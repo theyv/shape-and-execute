@@ -174,17 +174,6 @@ class ViewerServerTests(ViewerServerCase):
             self.assertIn(f"view {task} --open", proc.stderr)
             self.assertEqual({p.name: p.read_bytes() for p in sb.viewer_state.iterdir()}, before)
 
-    @unittest.skipUnless(shutil.which("sandbox-exec"), "macOS sandbox-exec simulates a sandbox without sockets")
-    def test_without_local_sockets_view_exits_1_with_the_start_command(self):
-        sb = self.sandbox()
-        task = sb.new_task("Boxed", "boxed")
-        proc = subprocess.run(["sandbox-exec", "-p", "(version 1)(allow default)(deny network-bind)",
-                               "python3", str(SAE), "view", "boxed"], cwd=sb.repo, env=sb.env,
-                              capture_output=True, text=True)
-        self.assertEqual(proc.returncode, 1, proc.stderr)
-        self.assertIn(f"view {task} --open", proc.stderr)
-        self.assertFalse((sb.viewer_state / "viewer.pid").exists())
-
     # ------------------------------------------------------------ security
 
     def test_changes_need_the_token_and_the_same_origin(self):

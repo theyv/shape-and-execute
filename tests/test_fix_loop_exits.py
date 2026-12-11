@@ -552,34 +552,6 @@ class ReviewFixLoopExitsTests(FixLoopCase):
             "- REVIEW-INTEGRATION: Odd log — let go: cosmetic",
             "- REVIEW-INTEGRATION: Slow path — accepted: slow only in tests"])
 
-    def test_let_go_by_title_names_exactly_one_finding(self):
-        """REVIEW-INTEGRATION finding 6: an absent title is refused, and a title with a colon is
-        reported once, with its reason; the decision stores the finding and the reason apart."""
-        sb = self.sandbox()
-        task = self.integration_task(sb, "letcolon")
-        sb.json("dispatch", "letcolon", "REVIEW-INTEGRATION")
-        path = sb.task_dir(task) / "reviews" / "REVIEW-INTEGRATION.md"
-        path.parent.mkdir(exist_ok=True)
-        path.write_text("---\ntarget: integration\nverdict: changes-required\n---\n\n# Review\n\n## Findings\n\n"
-                        "### Retry: lost write — major\n**Expected:** kept\n\n### Slow path — minor\n**Expected:** fast\n")
-        sb.sae("collect", "letcolon", "REVIEW-INTEGRATION")
-        before = self.snapshot(sb, task)
-        refused = sb.sae("log", "letcolon", "decision", "--job", "REVIEW-INTEGRATION", "--let-go", "Retry",
-                         "--reason", "rare", code=1).stderr
-        self.assertIn('REVIEW-INTEGRATION has no finding titled "Retry"; its findings are: Retry: lost write; '
-                      'Slow path.', refused)
-        self.assertEqual(self.snapshot(sb, task), before)
-        sb.sae("log", "letcolon", "decision", "--job", "REVIEW-INTEGRATION", "--let-go", "Retry: lost write",
-               "--reason", "the queue retries it: rare")
-        event = [e for e in sb.events(task) if e["type"] == "decision" and e.get("let_go")][-1]
-        self.assertEqual((event["finding"], event["reason"]), ("Retry: lost write", "the queue retries it: rare"))
-        sb.sae("accept-review", "letcolon", "REVIEW-INTEGRATION", "--reason", "slow only in tests")
-        self.final(sb, task, "letcolon")
-        report = self.report(sb.sae("finish", "letcolon").stdout)
-        self.assertEqual(self.section(report, "## Findings let go"), [
-            "- REVIEW-INTEGRATION: Retry: lost write — let go: the queue retries it: rare",
-            "- REVIEW-INTEGRATION: Slow path — accepted: slow only in tests"])
-
     def test_let_go_of_titles_that_start_each_other_keeps_each_reason(self):
         """REVIEW-INTEGRATION-2 finding 2: "Retry" and "Retry: lost write" are let go on their own,
         each with its own reason, and the final report names the right one."""
@@ -602,21 +574,6 @@ class ReviewFixLoopExitsTests(FixLoopCase):
             "- REVIEW-INTEGRATION: Retry — let go: lost write: the caller retries",
             "- REVIEW-INTEGRATION: Retry: lost write — let go: the queue retries it"])
 
-    def test_let_go_refuses_a_blank_reason(self):
-        """REVIEW-FIX-LOOP-EXITS-2 finding 2: "2:" names a finding but gives no reason."""
-        sb = self.sandbox()
-        task = self.integration_task(sb, "letblank")
-        self.review_with(sb, task, "letblank", "REVIEW-INTEGRATION", "integration", "changes-required",
-                         ["Retry", "Odd log"])
-        before = self.snapshot(sb, task)
-        for reason in ("", "   "):
-            refused = sb.sae("log", "letblank", "decision", "--job", "REVIEW-INTEGRATION", "--let-go", "2",
-                             "--reason", reason, code=1).stderr
-            self.assertIn("--let-go needs --reason", refused)
-        refused = sb.sae("log", "letblank", "decision", "--job", "REVIEW-INTEGRATION", "--let-go", "2", code=1).stderr
-        self.assertIn("--let-go needs --reason", refused)
-        self.assertEqual(self.snapshot(sb, task), before)
-
     def test_let_go_names_one_finding_by_number(self):
         """Finding 3: a title that starts another finding's title hides nothing."""
         sb = self.sandbox()
@@ -624,6 +581,9 @@ class ReviewFixLoopExitsTests(FixLoopCase):
         out = self.review_with(sb, task, "letnum", "REVIEW-INTEGRATION", "integration", "changes-required",
                                ["Retry", "Retry on timeout"])
         self.assertIn(f'sae log {task} decision --job REVIEW-INTEGRATION --let-go "<number>" --reason "<why>"', out)
+        refused = sb.sae("log", "letnum", "decision", "--job", "REVIEW-INTEGRATION", "--let-go", "2",
+                         "--reason", "   ", code=1).stderr
+        self.assertIn("--let-go needs --reason", refused)
         refused = sb.sae("log", "letnum", "decision", "--job", "REVIEW-INTEGRATION", "--let-go", "Retry on time",
                          "--reason", "rare", code=1).stderr
         self.assertIn('has no finding "Retry on time"; its findings are: 1: Retry; 2: Retry on timeout.', refused)

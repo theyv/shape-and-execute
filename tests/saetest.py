@@ -51,15 +51,6 @@ LEVEL_TIERS = {"economy": {"mechanical": "L1", "normal": "L1", "hard": "L2"},
 REVIEW_TIERS = {"economy": "L2", "balanced": "L2", "premium": "L3"}
 
 
-def old_level_names(data):
-    """`data` as an older sae wrote it: the level premium was called max ([DECISION-LEVEL-PREMIUM])."""
-    if isinstance(data, dict):
-        return {("max" if k == "premium" else k): old_level_names(v) for k, v in data.items()}
-    if isinstance(data, list):
-        return [old_level_names(v) for v in data]
-    return "max" if data == "premium" else data
-
-
 # The spec that Sandbox.approve_spec writes when a test task has none; job files cover its requirement.
 TEST_REQ = "TEST-REQ"
 MIN_SPEC = f"# Spec\n\n## Requirements\n\n### [{TEST_REQ}] The test task works\nAcceptance:\n- [ ] it works\n"
@@ -97,24 +88,6 @@ def config_for(worktrees: Path, points=None, provider="claude", codex=True) -> d
                                 "review": "premium"},
                      "review": {"points": points if points is not None else [], "provider": provider}},
         "projects": {},
-        "language": {"conversation": "pl", "artifacts": "en"},
-        "worktrees": {"root": str(worktrees)},
-        "parallel": {"max_writers": 3},
-        "verify": {"timeout_s": 60},
-    }
-
-
-def schema1_config(worktrees: Path) -> dict:
-    """The old user config (rungs and level maps), for the conversion tests."""
-    return {
-        "schema": 1,
-        "rungs": {"claude": {"L1": {"model": "c-mid"}, "L2": {"model": "c-big"}, "L3": {"model": "c-big"}},
-                  "codex": {"L1": {"model": "cx-2-lite", "effort": "xhigh"}, "L2": {"model": "cx-2-core", "effort": "medium"},
-                            "L3": {"model": "cx-2-core", "effort": "high"}}},
-        "level_map": old_level_names(LEVEL_TIERS), "review_level_map": old_level_names(REVIEW_TIERS),
-        "defaults": {"interaction": "critical-only",
-                     "levels": {"research": "balanced", "planning": "max", "execution": "balanced", "review": "max"},
-                     "review": {"points": ["spec"], "provider": "codex"}},
         "language": {"conversation": "pl", "artifacts": "en"},
         "worktrees": {"root": str(worktrees)},
         "parallel": {"max_writers": 3},

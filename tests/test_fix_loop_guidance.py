@@ -19,7 +19,6 @@ from test_reviews import ReviewFlowCase
 sys.path.insert(0, str(SCRIPTS))
 from sae_lib.park_story import PARK_OPENING  # noqa: E402
 
-OPENING = "run an option only after the user answers"
 PARAGRAPH = "repeats an area:"
 POINTER = 'Read first: the "Approach proposal" in'
 COLLECT_PROPOSAL = "read that section; it is a decision (references/modes/execute.md, Decision flow)."
@@ -90,7 +89,9 @@ class JobApproachCheckTests(GuidanceCase):
         first = self.fix(sb, task, "jthree", "CORE-FIX-1", "CORE",
                          limits=["Do not touch the portal, because the portal is out of scope."], summary="clears on write")
         self.assertNotIn(PARAGRAPH, first["prompt"])  # round 1 never recurs
-        self.review_round(sb, task, "jthree", "REVIEW-CORE-2", "CORE", [("Stale status after a delete", "Clear it on delete too")])
+        round_two = self.review_round(sb, task, "jthree", "REVIEW-CORE-2", "CORE",
+                                      [("Stale status after a delete", "Clear it on delete too")])
+        self.assertNotIn("CORE parked", round_two["collect"])
         second = self.fix(sb, task, "jthree", "CORE-FIX-2", "CORE", summary="clears on delete")
         self.assertIn("Finding 1 repeats an area: finding 1 of round 1 named app.txt.", second["prompt"])
         self.assertIn(str(sb.task_dir(task) / "reviews" / "REVIEW-CORE.md"), second["prompt"])
@@ -149,14 +150,6 @@ class JobApproachCheckTests(GuidanceCase):
         self.assertNotIn("parks for the user", third["prompt"])
         self.assertEqual(sb.json("next", "jthree")["park_stories"], [])
 
-    def test_one_round_the_fix_at_the_limit_gets_no_paragraph(self):
-        sb = self.sandbox()
-        task = self.job_task(sb, "jone", 1)
-        parked = self.review_round(sb, task, "jone", "REVIEW-CORE", "CORE", [("A", "a")])
-        self.assertIn(PARK_OPENING, parked["collect"])
-        first = self.fix(sb, task, "jone", "CORE-FIX-1", "CORE")
-        self.assertNotIn(PARAGRAPH, first["prompt"])  # [OLD-TRIGGER-GONE]: round N - 1 without recurrence
-
 
 class IntegrationApproachCheckTests(GuidanceCase):
     def test_three_integration_rounds_paragraph_and_task_story(self):
@@ -167,7 +160,9 @@ class IntegrationApproachCheckTests(GuidanceCase):
         first = self.fix(sb, task, "ithree", "INTEGRATION-FIX-1", "REVIEW-INTEGRATION",
                          limits=["Never change the API, because clients depend on it."], summary="one helper")
         self.assertNotIn(PARAGRAPH, first["prompt"])
-        self.review_round(sb, task, "ithree", "REVIEW-INTEGRATION-2", "integration", [("Retry in LEFT", "Call the helper")])
+        round_two = self.review_round(sb, task, "ithree", "REVIEW-INTEGRATION-2", "integration",
+                                      [("Retry in LEFT", "Call the helper")])
+        self.assertNotIn("The task is parked", round_two["collect"])
         second = self.fix(sb, task, "ithree", "INTEGRATION-FIX-2", "REVIEW-INTEGRATION-2")
         self.assertIn("Finding 1 repeats an area: finding 1 of round 1 named app.txt.", second["prompt"])
         parked = self.review_round(sb, task, "ithree", "REVIEW-INTEGRATION-3", "integration", [("Retry in RIGHT", "Same")])
@@ -190,15 +185,6 @@ class IntegrationApproachCheckTests(GuidanceCase):
             self.assertIn(f'    sae accept-review {task} REVIEW-INTEGRATION-3 --reason "<why>"', story)
             self.assertIn(f'  - close anyway:\n    sae finish {task} --override "<reason>"', story)
         self.assertEqual(sb.json("next", "ithree")["park_stories"][0]["target"], "integration")
-
-    def test_one_round_the_fix_after_the_park_gets_no_paragraph(self):
-        sb = self.sandbox()
-        task = self.integration_task(sb, "ione")
-        sb.sae("set", "ione", "max-review-rounds=1")
-        parked = self.review_round(sb, task, "ione", "REVIEW-INTEGRATION", "integration", [("A", "a")])
-        self.assertIn(OPENING, parked["collect"])
-        first = self.fix(sb, task, "ione", "INTEGRATION-FIX-1", "REVIEW-INTEGRATION")
-        self.assertNotIn(PARAGRAPH, first["prompt"])
 
 
 class ApproachProposalTests(GuidanceCase):

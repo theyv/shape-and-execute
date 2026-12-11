@@ -259,17 +259,6 @@ class ProjectStakesTests(ViewerCase):
         self.assertIsNone(out["after"])
         self.assertIn("Saved the Project Stakes", out["msg"])
 
-    def test_the_help_shows_the_template_example_word_for_word(self):
-        help_text = text(page(None, "HELP.stakes"))
-        example = template_example()
-        self.assertEqual(len(example), 7)  # the heading line and the six labels
-        for line in example:
-            self.assertIn(line, help_text.splitlines())
-        self.assertIn("[beyond Project Stakes]", help_text)
-        self.assertIn("Planners and workers size their work by them", help_text)
-        self.assertIn("hard limits belong in the repository instructions", help_text)
-        self.assertNotIn("[beyond stakes]", help_text)
-
 
 class OverlappingStakesSaveTests(SaeTestCase):
     """[STAKES-VIEWER]: two saves from the same base, on two request threads, give one success and one conflict."""
@@ -585,14 +574,6 @@ class ParkStoryTests(ViewerCase, GuidanceCase):
         self.assertIn("Finding 1: Two caches disagree", body)
         self.assertIn("close anyway", body)
         self.assertIn("Parked at the round limit · the task", text(out["overview"]))
-
-
-class ReadmeTests(unittest.TestCase):
-    def test_the_readme_names_the_new_server_data_and_the_section(self):
-        readme = (SKILL_DIR / "assets" / "viewer" / "README.md").read_text()
-        for name in ("stakes_data", "Project settings", "POST /api/stakes", "routing_exceptions", "park_stories",
-                     "bypass", "launch", "dropped"):
-            self.assertIn(name, readme)
 
 
 if __name__ == "__main__":

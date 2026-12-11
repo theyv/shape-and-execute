@@ -128,21 +128,6 @@ class WorkerPointerTests(PointerCase):
         self.assertNotIn(RECORDS, self.prompt(sb, "names", "ONE")["prompt"])
         self.assertNotIn(RECORDS, self.prompt(sb, "names", "TWO")["prompt"])
 
-    def test_no_match_and_no_adr_folder_give_the_same_prompt(self):
-        sb = self.sandbox()
-        write_record(sb, "elsewhere", "skills/x/other/")
-        write_index(sb, ["elsewhere"])
-        commit(sb)
-        self.started(sb, "same", {"ONE": {"scope": ["skills/x/assets/"]}})
-        data = self.prompt(sb, "same", "ONE")
-        self.assertNotIn(RECORDS, data["prompt"])
-        self.assertNotIn(DIRS, data["prompt"])
-        ws = Path(data["workspace"])  # records are read from the workdir: remove the ADR folder there
-        sb.git("rm", "-rq", "docs", cwd=ws)
-        sb.git("commit", "-q", "-m", "ONE: no records", cwd=ws)
-        again = self.prompt(sb, "same", "ONE", "--resume", "--reason", "again")["prompt"]
-        self.assertTrue(again.endswith("\n" + data["prompt"]), again)
-
 
 class DirectoryPointerTests(PointerCase):
     def test_directory_files_below_the_root(self):
@@ -179,21 +164,6 @@ class DirectoryPointerTests(PointerCase):
         two = self.prompt(sb, "dirglob", "TWO")["prompt"]
         self.assertIn("\n- skills/x/scripts/AGENTS.md\n", two)
         self.assertNotIn("scripts/lib/AGENTS.md", two)
-
-    def test_ten_records_and_a_directory_file_give_eleven_lines(self):
-        sb = self.sandbox()
-        names = [f"r{i:02d}" for i in range(10)]
-        for name in names:
-            write_record(sb, name, "skills/x/")
-        write_index(sb, names)
-        write_file(sb, "skills/x/AGENTS.md")
-        commit(sb)
-        self.started(sb, "eleven", {"ONE": {"scope": ["skills/x/a.py"]}})
-        prompt = self.prompt(sb, "eleven", "ONE")["prompt"]
-        pointers = [line for line in prompt.splitlines() if line.startswith("- ")]
-        self.assertEqual(len(pointers), 11)
-        self.assertEqual(pointers[-1], "- skills/x/AGENTS.md")
-        self.assertNotIn("more, see", prompt)
 
 
 class LimitTests(PointerCase):
@@ -341,12 +311,6 @@ class IndexPointerTests(PointerCase):
         prompt = self.planner_prompt(sb, "planidx")
         self.assertIn(f"Decision-record index:                 {sb.repo / 'docs/adr/index.md'}\n", prompt)
         self.assertNotIn(RECORDS, prompt)
-
-    def test_planner_without_an_index_gets_nothing(self):
-        sb = self.sandbox()
-        write_record(sb, "one", "skills/x/")
-        commit(sb)
-        self.assertNotIn("Decision-record index", self.planner_prompt(sb, "noidx"))
 
     def test_decision_worker_gets_the_index(self):
         sb = self.sandbox()

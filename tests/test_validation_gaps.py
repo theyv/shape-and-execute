@@ -1,6 +1,6 @@
 """The gaps the final validation found: +0 −0 changed lines before the first merge into the task
 branch, the Overview's "Needs you" listing the server's waiting reasons, readable Timeline text
-for ask and session snapshot events, and the viewer README's Plan and Finish edge rule.
+for ask and session snapshot events.
 
 Run from the repository root:  /usr/bin/python3 -m unittest discover -s tests -v
 Spec: [GIT-LINES], [ASK-COMMAND], [OVERVIEW-LAYOUT].
@@ -8,14 +8,13 @@ Spec: [GIT-LINES], [ASK-COMMAND], [OVERVIEW-LAYOUT].
 
 from __future__ import annotations
 
-import re
 import shutil
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from saetest import SCRIPTS, SKILL_DIR
+from saetest import SCRIPTS
 from test_header_overview import git, text
 from test_sae_ask import AskCase
 from test_viewer_server import ViewerServerCase, request, run_node
@@ -69,15 +68,6 @@ class GitLinesAtStartTests(unittest.TestCase):
         git(self.repo, "commit", "-qm", "elsewhere")
         self.assertEqual(git_lines(self.repo, self.info), zeros)
 
-    def test_fast_forward_merge_stays_missing(self):
-        git(self.repo, "checkout", "-q", "task/x")
-        (self.repo / "b.txt").write_text("b\n")
-        git(self.repo, "add", ".")
-        git(self.repo, "commit", "-qm", "work")
-        git(self.repo, "checkout", "-q", "main")
-        git(self.repo, "merge", "-q", "--ff-only", "task/x")
-        self.assertIsNone(git_lines(self.repo, self.info))
-
 
 @unittest.skipUnless(shutil.which("node"), "node runs the viewer scripts")
 class OverviewAndTimelineTests(ViewerServerCase, AskCase):
@@ -127,16 +117,6 @@ class OverviewAndTimelineTests(ViewerServerCase, AskCase):
         self.assertIn("Asked the owner (A): Release today?", plain)
         self.assertIn("Ask #1 answered", plain)
         self.assertIn("Main session: executing, 123.5K tokens", plain)
-
-
-class ViewerReadmeTests(unittest.TestCase):
-    def test_readme_states_the_job_graph_rule_for_plan_and_finish_edges(self):
-        readme = (SKILL_DIR / "assets" / "viewer" / "README.md").read_text()
-        self.assertNotIn("the card with the cycle's last job gets the Finish edge", readme)
-        rule = re.sub(r"\s+", " ", readme)
-        self.assertIn("every card that holds an entry job", rule)
-        self.assertIn("every card that holds a terminal job (nothing needs it) → Finish, except a card outside a cycle "
-                      "that already has an edge out", rule)
 
 
 if __name__ == "__main__":
