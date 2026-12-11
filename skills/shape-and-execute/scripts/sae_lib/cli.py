@@ -16,12 +16,13 @@ from .planning import register_approve, register_check, register_job, register_s
 from .progress import register_dispatch, register_next, register_status
 from .reviews import register_collect, register_merge
 from .setup_mode import register_project, register_routing, register_setup
+from .verification import register_verify
 from .viewer import register_view
 
 
 CODE_TEXT = {0: "ok", 1: "usage or precondition error", 2: "user config missing or invalid: offer setup mode",
              3: "gate refused", 4: "git problem (dirty tree, merge conflict, worktree or setup failure)",
-             5: "re-run verify failed: resume the same worker"}
+             5: "verify failed (collect: resume the same worker)"}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -61,6 +62,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_dispatch(sub, command)
     register_hold(sub, command)
     register_ask(sub, command)
+    register_verify(sub, command)
     register_collect(sub, command)
     register_merge(sub, command)
     register_accept_review(sub, command)

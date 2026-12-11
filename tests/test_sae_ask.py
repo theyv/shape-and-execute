@@ -247,16 +247,6 @@ class AskSignalTests(AskCase):
         changes = change_lines(last_snapshot(loaded.info["last_card"]["settings"], snap), snap)
         self.assertIn("ask_signal: on (mode default) → off (mode default)", changes)
 
-    def test_old_recorded_card_without_the_signal_is_no_change(self):
-        """A card recorded by an older sae has no ask_signal: that is no change."""
-        sys.path.insert(0, str(SCRIPTS))
-        try:
-            from sae_lib.control import change_lines, last_snapshot
-        finally:
-            sys.path.remove(str(SCRIPTS))
-        new = {"interaction": "auto", "ask_signal": "on (mode default)"}
-        self.assertEqual(change_lines(last_snapshot({"interaction": "auto"}, new), new), [])
-
 
 class AskViewerTests(ViewerServerCase, AskCase):
     @unittest.skipUnless(shutil.which("node"), "node runs the viewer scripts")

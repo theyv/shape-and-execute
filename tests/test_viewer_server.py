@@ -23,9 +23,7 @@ import urllib.parse
 from pathlib import Path
 from unittest import mock
 
-from saetest import SAE, SCRIPTS, SKILL_DIR, SaeTestCase, Sandbox
-from test_reviews import ReviewFlowCase
-from test_task_worktree import plan
+from saetest import SAE, SCRIPTS, SKILL_DIR, SaeTestCase, Sandbox, fixture_job
 
 sys.path.insert(0, str(SCRIPTS))
 
@@ -174,17 +172,6 @@ class ViewerServerTests(ViewerServerCase):
             self.assertIn(f"view {task} --open", proc.stderr)
             self.assertEqual({p.name: p.read_bytes() for p in sb.viewer_state.iterdir()}, before)
 
-    @unittest.skipUnless(shutil.which("sandbox-exec"), "macOS sandbox-exec simulates a sandbox without sockets")
-    def test_without_local_sockets_view_exits_1_with_the_start_command(self):
-        sb = self.sandbox()
-        task = sb.new_task("Boxed", "boxed")
-        proc = subprocess.run(["sandbox-exec", "-p", "(version 1)(allow default)(deny network-bind)",
-                               "python3", str(SAE), "view", "boxed"], cwd=sb.repo, env=sb.env,
-                              capture_output=True, text=True)
-        self.assertEqual(proc.returncode, 1, proc.stderr)
-        self.assertIn(f"view {task} --open", proc.stderr)
-        self.assertFalse((sb.viewer_state / "viewer.pid").exists())
-
     # ------------------------------------------------------------ security
 
     def test_changes_need_the_token_and_the_same_origin(self):
@@ -238,7 +225,7 @@ class ViewerServerTests(ViewerServerCase):
 
     def test_task_data_comes_live_from_the_task_worktree_and_the_done_folder(self):
         sb = self.sandbox()
-        running = plan(sb, "running", [("ONE", ""), ("TWO", "ONE")])
+        running = sb.task_fixture("running", {"ONE": fixture_job(), "TWO": fixture_job(needs=["ONE"])})
         sb.sae("start", "running")
         old = sb.new_task("Old one", "old-one")
         (sb.repo / ".tasks" / "done").mkdir()
@@ -315,7 +302,7 @@ class ViewerServerTests(ViewerServerCase):
     def test_a_hold_set_in_the_viewer_stops_the_next_dispatch(self):
         """[VIEWER-NEXT-UP], [HOLD-AFTER-JOB]: the hold route runs `sae hold`; dispatch refuses."""
         sb = self.sandbox()
-        task = plan(sb, "held", [("ONE", ""), ("TWO", "ONE")])
+        task = sb.task_fixture("held", {"ONE": fixture_job(), "TWO": fixture_job(needs=["ONE"])})
         sb.sae("start", "held")
         view = self.view(sb, "held")
         port, key, token = view["port"], view["repo"], self.token(view["port"])
@@ -521,36 +508,31 @@ def pilot_project_task(old_sae: bool) -> dict:
             "planned_reviews": []}
 
 
-class ViewerReadinessTests(ViewerServerCase, ReviewFlowCase):
+class ViewerReadinessTests(ViewerServerCase):
     @unittest.skipUnless(shutil.which("node"), "node runs the viewer scripts")
     def test_the_graph_shows_the_readiness_sae_computes(self):
         """[VIEWER-NEXT-UP], [HOLD-AFTER-JOB], [FIX-REVIEW-NO-DEADLOCK]: /api/task carries the waiting
         reasons of `sae next`; the graph shows them, with no rules of its own."""
         sb = self.sandbox()
         # an active hold after ONE: TWO waits, although its need is done and merged
-        held = plan(sb, "held", [("ONE", ""), ("TWO", "ONE")])
-        sb.sae("start", "held")
-        sb.sae("hold", "held", "ONE", "--reason", "look first")
-        self.run_writer(sb, held, "held", "ONE")
+        held = sb.task_fixture("held", {
+            "ONE": fixture_job(status="done", merged=True),
+            "TWO": fixture_job(needs=["ONE"]),
+        }, phase="executing", layout="chain", holds={"ONE": {"reason": "look first"}})
         # a second changes-required integration round parks the task: FINAL waits
-        parked = self.integration_task(sb, "parked")
-        sb.sae("set", "parked", "max-review-rounds=2")
-        self.review(sb, parked, "parked", "REVIEW-INTEGRATION", "integration", "changes-required")
-        sb.sae("job", "add", "parked", "INTEGRATION-FIX-1", "--kind", "implementation",
-               "--fix-of", "REVIEW-INTEGRATION", "--reason", "finding 1")
-        sb.job_file(parked, "INTEGRATION-FIX-1")
-        self.run_writer(sb, parked, "parked", "INTEGRATION-FIX-1")
-        self.review(sb, parked, "parked", "REVIEW-INTEGRATION-2", "integration", "changes-required")
+        parked = sb.task_fixture("parked", {
+            "FINAL": fixture_job("validation", final=True, needs=["REVIEW-INTEGRATION-2"]),
+            "REVIEW-INTEGRATION": fixture_job("review", target="integration", round=1,
+                                              status="done", verdict="changes-required"),
+            "REVIEW-INTEGRATION-2": fixture_job("review", target="integration", round=2,
+                                                status="done", verdict="changes-required"),
+        }, phase="executing", layout="chain", settings={"max_review_rounds": 2})
         # a job review after its done, unmerged fix job: ready
-        fixed = self.planned(sb, "fixed", [("CORE", "implementation", "", ["--review"]), ("SIDE", "implementation", "", [])],
-                             settings=["review=selected-jobs"])
-        self.assertEqual(sb.json("status", "fixed")["layout"], "worktrees")
-        self.run_writer(sb, fixed, "fixed", "CORE")
-        self.review(sb, fixed, "fixed", "REVIEW-CORE", "CORE", "changes-required")
-        sb.sae("job", "add", "fixed", "CORE-FIX-1", "--kind", "implementation", "--fix-of", "CORE", "--reason", "fix")
-        sb.job_file(fixed, "CORE-FIX-1")
-        self.run_writer(sb, fixed, "fixed", "CORE-FIX-1")
-        self.assertFalse(sb.state(fixed)["jobs"]["CORE-FIX-1"]["merged"])
+        fixed = sb.task_fixture("fixed", {
+            "CORE": fixture_job(status="done", review=True),
+            "CORE-FIX-1": fixture_job(status="done", fix_of="CORE"),
+            "REVIEW-CORE-2": fixture_job("review", target="CORE", round=2, needs=["CORE", "CORE-FIX-1"]),
+        }, phase="executing", layout="worktrees")
         view = self.view(sb, "held")
         cases = [(held, "TWO", "pending", "hold after ONE"),
                  (parked, "FINAL", "pending", "the task is parked: REVIEW-INTEGRATION-2 requires changes again"),

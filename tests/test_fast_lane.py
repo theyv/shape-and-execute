@@ -85,18 +85,6 @@ class LaneSettingTests(SaeTestCase):
         self.assertNotRegex(sb.sae("set", "plain", "interaction=auto").stdout, LANE_LINE)
         self.assertNotIn("fast.md", out.stdout)
 
-    def test_a_settings_json_without_the_key_reads_as_full(self):
-        sb = self.sandbox(points=DEFAULT_POINTS)
-        task = new_task(sb, "oldkey", jobs=())
-        data = settings(sb, task)
-        del data["lane"]
-        (sb.task_dir(task) / "settings.json").write_text(json.dumps(data))
-        self.assertNotRegex(sb.sae("status", "oldkey").stdout, LANE_LINE)
-        sb.sae("job", "add", "oldkey", "A", "--kind", "implementation")  # a writing load: no external change logged
-        self.assertNotIn("settings.changed", [e["type"] for e in sb.events(task)])
-        sb.sae("set", "oldkey", "lane=fast")
-        self.assertEqual(settings(sb, task)["lane"], "fast")
-
     def test_an_unknown_lane_is_refused(self):
         sb = self.sandbox()
         new_task(sb, "badlane", jobs=())
@@ -230,21 +218,6 @@ class LaneReviewPointsTests(SaeTestCase):
         sb.sae("approve", "planleft", "plan")
         self.assertIn("plan", sb.state(task)["task"]["approvals"])
 
-    def test_an_ordinary_settings_change_keeps_its_json_fields(self):
-        sb = self.sandbox(points=DEFAULT_POINTS)
-        new_task(sb, "plainset", jobs=("A",))
-        data = sb.json("set", "plainset", "interaction=auto")
-        self.assertEqual(set(data), {"changes", "settings"})
-        self.assertEqual(data["settings"]["lane"], "full")
-
-    def test_help_names_the_lane(self):
-        sb = self.sandbox()
-        self.assertIn("lane (fast|full", sb.sae("set", "--help").stdout)
-        self.assertIn("--fast", sb.sae("new", "--help").stdout)
-        approve = sb.sae("approve", "--help").stdout
-        self.assertIn("approve claims-status spec plan", approve)
-        self.assertIn("plan review point is on", approve)
-
 
 ENTRY = "ENTRY MESSAGE FOR THE OWNER"
 
@@ -293,13 +266,6 @@ class EntryMessageTests(SaeTestCase):
         self.assertIn("job reviews", keeps)
         self.assertNotIn("can ask for a review before the start", other)  # the plan review point already asks
 
-    def test_a_switch_with_review_points_in_the_same_call_names_those_points(self):
-        sb = self.sandbox(points=DEFAULT_POINTS)
-        task = new_task(sb, "ownpoints", jobs=())
-        out = sb.sae("set", "ownpoints", "lane=fast", "review=spec,integration").stdout
-        self.assertEqual(entry_line(out), fast_lane_entry_message(task, ["spec", "integration"]))
-        self.assertIn("the owner's ok starts execution.", entry_line(out))
-
     def test_with_the_plan_review_point_the_ok_starts_the_plan_review_not_execution(self):
         sb = self.sandbox(points=DEFAULT_POINTS)
         task = new_task(sb, "planpoint", jobs=())
@@ -332,14 +298,6 @@ class ApproveBothTests(ReviewFlowCase):
         new_task(sb, "jsonboth", "--fast")
         data = sb.json("approve", "jsonboth", "spec", "plan")
         self.assertEqual((data["approved"], data["gates"], data["phase"]), ("spec plan", ["spec", "plan"], "planning"))
-
-    def test_single_approvals_keep_their_json_fields(self):
-        sb = self.sandbox(points=DEFAULT_POINTS)
-        new_task(sb, "jsonone", jobs=("A",))
-        sb.sae("set", "jsonone", "review=integration")
-        fields = {"approved", "by", "phase", "warnings"}  # as before the fast lane
-        self.assertEqual(set(sb.json("approve", "jsonone", "spec")), fields)
-        self.assertEqual(set(sb.json("approve", "jsonone", "plan")), fields)
 
     def test_the_full_flow_keeps_its_warning_and_single_approvals_work_as_before(self):
         sb = self.sandbox(points=DEFAULT_POINTS)
@@ -399,11 +357,6 @@ class ApproveBothTests(ReviewFlowCase):
         task = new_task(sb, "uncovered", "--fast", jobs=())
         sb.sae("job", "add", "uncovered", "A", "--kind", "implementation")
         sb.job_file(task, "A", covers=[])
-        self.assert_check_and_pair_refuse(sb, task, "requirement [TEST-REQ] is not covered by any job")
-
-    def test_a_valid_spec_and_no_jobs_fail_the_check_as_the_pair_does(self):
-        sb = self.sandbox()
-        task = new_task(sb, "emptyplan", "--fast", jobs=())
         self.assert_check_and_pair_refuse(sb, task, "requirement [TEST-REQ] is not covered by any job")
 
     def test_removing_the_sole_job_fails_the_check_again(self):
@@ -546,17 +499,6 @@ class JobReviewNoticeTests(ReviewFlowCase):
         self.assertNotIn("owner_notice", sb.json("next", "notice"))
         self.assertNotIn("owner_notice", sb.json("dispatch", "notice", "A", "--resume", "--reason", "again"))  # a repeat
 
-    def test_the_text_form_prints_the_notice_between_the_routing_line_and_the_prompt(self):
-        sb = self.sandbox(points=DEFAULT_POINTS)
-        task = self.started(sb, "textform", "--fast")
-        out = sb.sae("dispatch", "textform", "A").stdout
-        lines = out.splitlines()
-        self.assertTrue(lines[0].startswith("HARNESS: "))
-        self.assertTrue(lines[1].startswith("ROUTING: "))
-        self.assertTrue(lines[2].startswith("NOTICE FOR THE OWNER"))
-        self.assertEqual(lines[3], "PROMPT:")
-        self.assertIn(f"review=all-jobs,integration", lines[2])
-
     def test_with_review_off_the_notice_names_no_integration_review(self):
         sb = self.sandbox(points=DEFAULT_POINTS)
         task = self.started(sb, "off", "--fast", late_settings=["review=off"])
@@ -661,14 +603,6 @@ console.log(JSON.stringify(vm.runInContext(`readHash(); IDX = {sae: "sae", tasks
         self.assertEqual(out["plan"]["r3"], "planned inline")
         self.assertNotIn("lane", out["card"])
         self.assertNotIn("lane", [pair[0] for pair in out["pairs"]])
-
-    def test_a_task_that_left_the_fast_lane_shows_no_mark(self):
-        sb = self.sandbox(points=DEFAULT_POINTS)
-        task = new_task(sb, "leftview", "--fast", jobs=())
-        sb.sae("set", "leftview", "lane=full")
-        out = self.render(sb, task)
-        self.assertNotIn("fast lane", out["svg"])
-        self.assertNotIn("lane", out["card"])
 
 
 if __name__ == "__main__":

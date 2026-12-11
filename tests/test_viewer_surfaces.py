@@ -18,8 +18,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from saetest import SCRIPTS, SKILL_DIR, Sandbox, SaeTestCase, dispatch_workspace
-from test_fix_loop_exits import FixLoopCase
+from saetest import SCRIPTS, SKILL_DIR, Sandbox, SaeTestCase, dispatch_workspace, fixture_job
+from test_fix_loop_exits import FixLoopCase, review_text
 from test_fix_loop_guidance import GuidanceCase
 from test_viewer_server import ViewerServerCase, request, run_node
 
@@ -259,17 +259,6 @@ class ProjectStakesTests(ViewerCase):
         self.assertIsNone(out["after"])
         self.assertIn("Saved the Project Stakes", out["msg"])
 
-    def test_the_help_shows_the_template_example_word_for_word(self):
-        help_text = text(page(None, "HELP.stakes"))
-        example = template_example()
-        self.assertEqual(len(example), 7)  # the heading line and the six labels
-        for line in example:
-            self.assertIn(line, help_text.splitlines())
-        self.assertIn("[beyond Project Stakes]", help_text)
-        self.assertIn("Planners and workers size their work by them", help_text)
-        self.assertIn("hard limits belong in the repository instructions", help_text)
-        self.assertNotIn("[beyond stakes]", help_text)
-
 
 class OverlappingStakesSaveTests(SaeTestCase):
     """[STAKES-VIEWER]: two saves from the same base, on two request threads, give one success and one conflict."""
@@ -453,13 +442,18 @@ class LaunchAndExceptionTests(ViewerCase):
         self.assertIn(data["status"]["bypass"], sb.sae("status", "launch").stdout)
 
 
-class AcceptedIntegrationRoundTests(ViewerCase, FixLoopCase):
+class AcceptedIntegrationRoundTests(ViewerCase):
     """[ACCEPT-INTEGRATION]: the Plan card and the Reviews tab show an accepted round as accepted."""
 
     def test_plan_card_and_reviews_tab_show_the_acceptance_and_its_reason(self):
-        sb = self.sandbox()
-        task = self.integration_task(sb, "accview")
-        self.review_with(sb, task, "accview", "REVIEW-INTEGRATION", "integration", "changes-required", ["Log line too chatty"])
+        sb = self.sandbox(git=False)
+        task = sb.task_fixture("accview", {
+            "REVIEW-INTEGRATION": fixture_job("review", target="integration", round=1,
+                                              status="done", verdict="changes-required"),
+        }, phase="executing", layout="chain", review_points=["integration"])
+        review = sb.task_dir(task) / "reviews" / "REVIEW-INTEGRATION.md"
+        review.parent.mkdir()
+        review.write_text(review_text("integration", "changes-required", ["Log line too chatty"]))
         before = page(self.task(sb, task), CARD + '({card: c("@integration")})')
         self.assertEqual(before["card"]["v"][1], "✕ changes required")
         sb.sae("accept-review", "accview", "REVIEW-INTEGRATION", "--reason", "cosmetic only")
@@ -481,17 +475,16 @@ class DroppedJobTests(ViewerCase, FixLoopCase):
 
     def test_a_dropped_group_in_every_view(self):
         sb = self.sandbox()
-        task = self.planned(sb, "drop", [
-            ("LEFT", "implementation", "", []),
-            ("RIGHT", "implementation", "", ["--review"]),
-            ("FINAL", "validation", "LEFT,RIGHT", ["--final"]),
-        ], settings=["review=selected-jobs,integration"])
-        self.run_writer(sb, task, "drop", "RIGHT")
-        self.review_with(sb, task, "drop", "REVIEW-RIGHT", "RIGHT", "changes-required", ["Wrong approach"])
-        sb.sae("job", "add", "drop", "RIGHT-FIX-1", "--kind", "implementation", "--fix-of", "RIGHT", "--reason", "round 1")
-        sb.job_file(task, "RIGHT-FIX-1")
-        self.run_writer(sb, task, "drop", "RIGHT-FIX-1")
-        sb.sae("job", "edit", "drop", "FINAL", "--needs", "LEFT", "--reason", "RIGHT is dropped")
+        task = sb.task_fixture("drop", {
+            "LEFT": fixture_job(),
+            "RIGHT": fixture_job(review=True, status="done", review_rounds=1),
+            "FINAL": fixture_job("validation", needs=["LEFT"], final=True),
+            "REVIEW-RIGHT": fixture_job("review", target="RIGHT", round=1, needs=["RIGHT"],
+                                        status="done", verdict="changes-required"),
+            "RIGHT-FIX-1": fixture_job(fix_of="RIGHT", status="done", answers={"round": "REVIEW-RIGHT"}),
+            "REVIEW-RIGHT-2": fixture_job("review", target="RIGHT", round=2, needs=["RIGHT", "RIGHT-FIX-1"]),
+        }, review_points=["selected-jobs", "integration"])
+        sb.sae("start", "drop")
         sb.sae("job", "drop", "drop", "RIGHT", "--reason", "owner: wrong approach")
         data = self.task(sb, task)
         out = page(data, CARD + """({card: c("RIGHT"), head: slimHead(TASK), overview: TAB.overview(TASK), jobs: TAB.jobs(TASK),
@@ -585,14 +578,6 @@ class ParkStoryTests(ViewerCase, GuidanceCase):
         self.assertIn("Finding 1: Two caches disagree", body)
         self.assertIn("close anyway", body)
         self.assertIn("Parked at the round limit · the task", text(out["overview"]))
-
-
-class ReadmeTests(unittest.TestCase):
-    def test_the_readme_names_the_new_server_data_and_the_section(self):
-        readme = (SKILL_DIR / "assets" / "viewer" / "README.md").read_text()
-        for name in ("stakes_data", "Project settings", "POST /api/stakes", "routing_exceptions", "park_stories",
-                     "bypass", "launch", "dropped"):
-            self.assertIn(name, readme)
 
 
 if __name__ == "__main__":

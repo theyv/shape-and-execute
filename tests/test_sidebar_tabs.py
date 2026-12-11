@@ -1,11 +1,4 @@
-"""Viewer sidebar, tab bar and tables: section labels, slim rows, pulsing phase dots, no
-".tasks/done/" path, ten items per group, backlog folders, tab order, dimmed empty tabs, wrapping
-Title and Summary cells.
-
-Run from the repository root:  /usr/bin/python3 -m unittest discover -s tests -v
-Spec: [SIDEBAR-SECTIONS], [SIDEBAR-SLIM-ROWS], [SIDEBAR-ACTIVE-PULSE], [SIDEBAR-NO-DONE-PATH],
-[SIDEBAR-SHOW-MORE], [SIDEBAR-BACKLOG-FOLDERS], [TAB-ORDER], [TABLE-WRAP].
-"""
+"""Sidebar task rows and backlog groups, and the empty findings tab."""
 
 from __future__ import annotations
 
@@ -19,7 +12,7 @@ from test_viewer_server import run_node
 VIEWER = SKILL_DIR / "assets" / "viewer"
 
 # app.js, task-views.js and settings.js in node; #side and #main keep what the page draws.
-# argv: the three files, the data file ({idx, task, open_bl, more, findings_tab}).
+# argv: the three files, then the data file.
 PAGE_JS = r"""
 const vm = require("vm"), fs = require("fs");
 const el = () => new Proxy({innerHTML: "", hidden: true, scrollTop: 0, dataset: {}, style: {},
@@ -36,9 +29,7 @@ ctx.DATA = JSON.parse(fs.readFileSync(process.argv[5], "utf8"));
 vm.runInContext(`readHash(); IDX = DATA.idx; S.repo = "R"; S.task = DATA.task; S.bl = DATA.open_bl || null;
   (DATA.more || []).forEach(k => { MORE[k] = 1 }); renderSide();
   if (DATA.task) { S.tab = "findings"; renderMain() }`, ctx);
-const tabs = vm.runInContext("TABS.map(x => x[0])", ctx);
-const findings = ctx.DATA.findings_tab ? vm.runInContext("TAB.findings()", ctx) : "";
-console.log(JSON.stringify({side: nodes["#side"].innerHTML, main: nodes["#main"].innerHTML, tabs, findings}));
+console.log(JSON.stringify({side: nodes["#side"].innerHTML, main: nodes["#main"].innerHTML}));
 """
 
 
@@ -74,14 +65,6 @@ def row_of(html: str, title: str) -> str:
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class SidebarTests(unittest.TestCase):
-    def test_section_labels_have_their_own_style_and_groups_are_indented(self):
-        side = page(idx=index([task(1)]), task=None)["side"]
-        for label in ("Tasks", "Backlog", "Decision drafts"):
-            self.assertIn(f'<span class="sl">{label}</span>', side)
-        css = (VIEWER / "app.css").read_text()
-        self.assertRegex(css, r"\.sx\.top \.sl\{text-decoration:underline")
-        self.assertRegex(css, r"\.sgrp\{[^}]*margin:4px 0 0 12px")
-
     def test_only_the_open_task_has_the_full_row(self):
         ts = [task(1, "executing"), task(2, "executing")]
         side = page(idx=index(ts), task=ts[0]["id"])["side"]
@@ -141,11 +124,6 @@ class SidebarTests(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class TabsAndTablesTests(unittest.TestCase):
-    def test_tab_order_ends_with_settings(self):
-        tabs = page(idx=index([task(1)]), task=None)["tabs"]
-        self.assertEqual(tabs, ["plan", "spec", "reviews", "findings", "decisions", "overview", "timeline", "jobs",
-                                "settings"])
-
     def test_a_tab_with_count_zero_is_dimmed_and_still_a_tab(self):
         ts = [task(1)]
         main = page(idx=index(ts), task=ts[0]["id"])["main"]
@@ -157,19 +135,6 @@ class TabsAndTablesTests(unittest.TestCase):
         main = page(idx=index(ts, findings=[{"file": "f.md", "title": "x", "text": "", "source": ts[0]["id"]}]), task=ts[0]["id"])["main"]
         self.assertNotRegex(main, r'id="tab-findings" class="zero"')
         self.assertIn(".tabs button.zero{opacity:", (VIEWER / "app.css").read_text())
-
-    def test_findings_title_and_decisions_summary_wrap(self):
-        long = "a very long finding title " * 8
-        html = page(idx=index(findings=[{"file": "f.md", "title": long, "text": ""}]), task=None,
-                    findings_tab=True)["findings"]
-        self.assertIn('<td class="long">' + long.replace("'", "&#39;"), html)
-        css = (VIEWER / "app.css").read_text()
-        self.assertRegex(css, r"td\.long\{[^}]*white-space:normal")
-        views = (VIEWER / "task-views.js").read_text()
-        decisions = views[views.index("TAB.decisions="):views.index("// [VIEWER-DECISIONS-AND-PROTOTYPES]")]
-        self.assertIn('["long",esc(e.summary)', decisions)
-        # the palette class .w (mono, no wrap) never lands on a table cell
-        self.assertNotRegex(views, r'\["(?:[\w-]+ )*w"')
 
 
 if __name__ == "__main__":

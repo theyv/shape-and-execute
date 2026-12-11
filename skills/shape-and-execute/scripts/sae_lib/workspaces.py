@@ -71,14 +71,17 @@ def uncommitted_outside_tasks(root: Path) -> list[str]:
     return [p for p in paths if not p.startswith(".tasks/")]
 
 
+def require_on_branch(workdir: Path, branch: str | None, workspace: str) -> None:
+    current = git(workdir, "branch", "--show-current", check=False)
+    if current != branch:
+        fail(EXIT_GIT, f"The {workspace} worktree {workdir} is on {current or 'a detached HEAD'}, not on {branch}. "
+                       f"Run there: git switch {branch}")
+
+
 def require_on_task_branch(task: Task, allow_dirty: bool = False) -> None:
     """The task worktree is on the task branch and, unless `allow_dirty`, has no tracked changes
     outside .tasks/. `allow_dirty` is for a writer that continues its own unfinished work."""
-    branch = task.info.get("branch")
-    current = git(task.root, "branch", "--show-current", check=False)
-    if current != branch:
-        fail(EXIT_GIT, f"The task worktree {task.root} is on {current or 'a detached HEAD'}, not on {branch}. "
-                       f"Run there: git switch {branch}")
+    require_on_branch(task.root, task.info.get("branch"), "task")
     if allow_dirty:
         return
     dirty = tracked_changes_outside_tasks(task.root)

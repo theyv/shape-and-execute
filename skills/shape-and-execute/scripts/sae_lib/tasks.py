@@ -347,7 +347,9 @@ def append_event_to(root: Path, ref: str, type_: str, **fields) -> bool:
     return True
 
 
-TASKS_GIT_FILES = {".gitignore": ".lock\n", ".gitattributes": "findings/closed.md merge=union\n"}
+VERIFY_LOG_IGNORE = "/done/*/jobs/*.verify.log"
+TASKS_GIT_FILES = {".gitignore": f".lock\n{VERIFY_LOG_IGNORE}\n",
+                   ".gitattributes": "findings/closed.md merge=union\n"}
 
 
 def ensure_tasks_folder(root: Path) -> None:

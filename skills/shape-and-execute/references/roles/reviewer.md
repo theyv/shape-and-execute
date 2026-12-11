@@ -60,7 +60,8 @@ Output (template `templates/review.md`): frontmatter `target` and `verdict`, the
 finding in the template's fields. `Expected` is what the fix must make true; `Suggested fix`
 is a proposal, and a change of approach when patches would not converge. When the broken
 rule applies in more places, search for them and list them under `Also in`. Short and
-concrete.
+concrete. Ask for a test in `Suggested fix` only when important behavior has no test and that
+gap is the defect.
 
 Grade every finding against the Project Stakes in your prompt. Use that grade only to place it
 under Findings or Notes, and never drop it. A finding that needs more care than the Project

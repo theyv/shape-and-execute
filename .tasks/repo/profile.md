@@ -16,7 +16,7 @@ adr_folder: docs/adr
 
 ## Validation commands
 - Smoke: `python3 -m unittest discover -s tests -p test_sae.py -k test_worktrees_review_verify_and_finish` (main sae flow, about 6 s)
-- Full suite: `python3 tests/run.py` (parallel runner, about 1 minute; `python3 tests/run.py <module|test>` runs a part)
+- Full suite: `python3 tests/run.py` (132.7 s with 10 workers, measured with `--durations 30`). Run a subset with `python3 tests/run.py <module|test>`.
 
 ## Owner walkthrough
 - A task that changes the first-run setup (the setup guide or proposal in `skills/shape-and-execute/references/modes/setup.md`, `setup_mode.py`, the config schema) or adds anything that asks the user for an action or an answer after an update gets a job `FIRST-RUN-WALKTHROUGH`: after the integration fixes, before the final validation, with a hold after it. The job runs the tool in `tests/tools/walkthrough/` (fresh install and upgrade; Claude by default, Codex on demand) and the owner walks through both. Why: the decision record "First-run and upgrade changes end with an owner walkthrough".

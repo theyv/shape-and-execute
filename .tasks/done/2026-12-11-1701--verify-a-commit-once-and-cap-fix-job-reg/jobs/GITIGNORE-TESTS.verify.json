@@ -1,0 +1,12 @@
+{
+  "head_start": "5f1b3f72f4405592c74e841f729a2bf3949f1acc",
+  "head_end": "5f1b3f72f4405592c74e841f729a2bf3949f1acc",
+  "clean_start": true,
+  "clean_end": true,
+  "commands": [
+    "python3 -m unittest discover -s tests -p \"test_*.py\" -k test_doctor_repo_checks_viewer_files_and_known_repository -k test_new_status_set_and_external_settings_edit",
+    "python3 -m unittest discover -s tests -p test_sae.py -k test_worktrees_review_verify_and_finish"
+  ],
+  "outcome": "pass",
+  "at": "2026-12-11T18:53:54+01:00"
+}

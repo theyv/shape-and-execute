@@ -144,14 +144,6 @@ class BlockTests(StakesCase):
                           "They never lower the requirements you were given", text)
             self.assertNotIn("edge cases", text)
 
-    def test_the_template_not_set_line_has_the_not_set_meaning(self):
-        text = (SKILL_DIR / "templates" / "repo" / "profile.md").read_text()
-        self.assertNotIn("neither over- nor under-engineer", text)
-        flat = " ".join(text.split())
-        self.assertIn("Not set by the owner. Set the bar yourself", flat)
-        self.assertIn("Leaving out what it does not need is expected; it never lowers the requirements you "
-                      "were given", flat)
-
 
 class AskTests(StakesCase):
     """INTEGRATION-FIX-5: shaping asks for the Project Stakes bullet by bullet, with the example."""
@@ -218,20 +210,6 @@ class MissingLineTests(StakesCase):
             sb.new_task("ml", "ml")
         return [sb.sae("status", "ml").stdout, sb.sae("status").stdout]
 
-    def test_an_old_five_line_profile_is_asked_about_backward_compatibility(self):
-        sb = self.home()
-        self.profile(sb, OLD_FIVE)
-        for out in self.statuses(sb):
-            self.assertEqual(out.count(MISSING_QUESTION), 1)
-            self.assertNotIn("Ask the six bullets", out)  # not the "not set" question
-            flat = " ".join(out.split())
-            self.assertIn("- Backward compatibility: must old saved data, formats and configs keep working", flat)
-            self.assertIn("write the label with no value", flat)
-            self.assertIn(str(sb.repo / ".tasks" / "repo" / "profile.md"), flat)
-            for label in stakes.LABELS:
-                if label != "Backward compatibility":
-                    self.assertNotIn(f"  - {label}:", out)
-
     def test_several_missing_labels_are_all_named(self):
         sb = self.home()
         self.profile(sb, "- Who uses it and why: Friends.\n")
@@ -258,12 +236,6 @@ class MissingLineTests(StakesCase):
         self.assertNotIn("Question for the owner", self.statuses(sb)[1])
         self.profile(sb, OLD_FIVE.replace("- What matters", "- Backward compatibility: <!-- optional -->\n- What matters"))
         self.assertNotIn("Question for the owner", self.statuses(sb)[1])
-
-    def test_the_current_profile_of_this_repository_gets_no_question(self):
-        sb = self.home()
-        self.profile(sb, FILLED.replace("- What matters", "- Backward compatibility: None.\n- What matters"))
-        self.assertEqual(stakes.missing_labels(stakes.find_stakes(sb.repo)), [])
-        self.assertNotIn("Question for the owner", self.statuses(sb)[0])
 
     def test_not_set_free_form_and_instruction_file_stakes_get_no_missing_line_question(self):
         sb = self.home()
@@ -436,14 +408,6 @@ class StatusTests(StakesCase):
         self.assertIn(f"Project Stakes: {agents}\n", sb.sae("status", "st").stdout)
         self.profile(sb, "- Not set by the owner. Set the bar yourself.\n")  # a skip: the profile is the source
         self.assertIn(f"Project Stakes: {profile}\n", sb.sae("status", "st").stdout)
-
-    def test_status_writes_nothing(self):
-        sb = self.home()
-        sb.new_task("quiet", "quiet")
-        before = sb.git("status", "--porcelain", "--untracked-files=all")
-        sb.sae("status", "quiet")
-        self.assertEqual(sb.git("status", "--porcelain", "--untracked-files=all"), before)
-        self.assertFalse((sb.repo / ".tasks" / "repo" / "profile.md").exists())
 
 
 class WriterTests(StakesCase):

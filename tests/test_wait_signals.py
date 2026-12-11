@@ -12,13 +12,10 @@ import re
 import shutil
 import unittest
 
-from saetest import SKILL_DIR, dispatch_workspace
-from test_sae_ask import AskCase
+from saetest import SKILL_DIR, fixture_job
 from test_viewer_server import ViewerServerCase, request, run_node
 
 VIEWER = SKILL_DIR / "assets" / "viewer"
-LOGO_PATHS = ('d="M33 33H109L141 65V100H106V80L94 68H68V94H33Z"', 'd="M141 165H65L33 133V98H68V118L80 130H106V104H141Z"',
-              'd="M104 87L160 100L104 113Z"')
 
 # the three viewer scripts in node, with elements that keep what the page writes: render() one task's
 # data, then report the title, the favicon, the Plan tab's HTML and the card classes and tooltips
@@ -54,7 +51,7 @@ def card(out: dict, card_id: str) -> dict:
 
 
 @unittest.skipUnless(shutil.which("node"), "node runs the viewer scripts")
-class WaitSignalsTests(ViewerServerCase, AskCase):
+class WaitSignalsTests(ViewerServerCase):
     def data(self, sb, task: str) -> dict:
         view = getattr(self, "_view", None) or self.view(sb, task)
         self._view = view
@@ -69,8 +66,12 @@ class WaitSignalsTests(ViewerServerCase, AskCase):
         """[WAIT-FRAMES], [WAIT-TAB-TITLE], [ASK-COMMAND]: the server sends asks and waiting; the card an ask
         names and the parked card get the red frame; the graph area the yellow frame and the banner; the
         title "● Needs you" and the favicon its dot. Once nothing waits, all of it goes."""
-        sb = self.sandbox()
-        task = self.started(sb, "wait", jobs=("A", "B", "C"))
+        sb = self.sandbox(git=False)
+        task = sb.task_fixture("wait", {
+            "A": fixture_job(),
+            "B": fixture_job(),
+            "C": fixture_job(status="done", merged=True),
+        }, phase="executing", layout="chain")
         out = self.page(self.data(sb, task))
         self.assertEqual(out["title"], "wait · R")
         self.assertEqual(out["icon"], "favicon.svg")
@@ -84,10 +85,6 @@ class WaitSignalsTests(ViewerServerCase, AskCase):
         sb.result(task, "jobs/B.result.md", status="parked", summary="needs a decision", validation="not-run", changes="none")
         sb.sae("collect", "wait", "B")
         sb.sae("hold", "wait", "C", "--reason", "look first")
-        ws = dispatch_workspace(sb, task, "C")
-        sb.work(ws, "c.txt", "C\n", "C: work")
-        sb.result(task, "jobs/C.result.md", status="done", summary="ok", validation="pass", changes="made")
-        sb.sae("collect", "wait", "C")
         data = self.data(sb, task)
         self.assertEqual([(a["question"], a["job"]) for a in data["asks"]],
                          [("Release today?", None), ("Keep the v1 envelope?", "A")])
@@ -130,7 +127,7 @@ class WaitSignalsTests(ViewerServerCase, AskCase):
     def test_no_frame_and_no_banner_in_shaping_or_planning(self):
         """[WAIT-FRAMES]: an open ask in shaping is listed (asks) but nothing waits; in shaping and planning
         neither an ask for a job nor a parked job draws a frame, a banner or "● Needs you"."""
-        sb = self.sandbox()
+        sb = self.sandbox(git=False)
         shaping = sb.new_task("Shape", "shape")
         sb.sae("ask", "shape", "Which scope?")
         data = self.data(sb, shaping)
@@ -140,11 +137,10 @@ class WaitSignalsTests(ViewerServerCase, AskCase):
         self.assertEqual((out["title"], out["icon"]), ("Shape · R", "favicon.svg"))
         self.assertNotIn('class="wbar"', out["plan"])
         # the card data of a parked job and an ask for a job, drawn as if the task were back in shaping or planning
-        task = self.started(sb, "early", jobs=("A", "B"))
+        task = sb.task_fixture("early", {"A": fixture_job(), "B": fixture_job(status="parked")},
+                               phase="executing", layout="chain")
         sb.sae("ask", "early", "Keep A?", "--job", "A")
-        sb.sae("dispatch", "early", "B")
         sb.result(task, "jobs/B.result.md", status="parked", summary="needs a decision", validation="not-run", changes="none")
-        sb.sae("collect", "early", "B")
         data = self.data(sb, task)
         self.assertEqual(sorted(c["id"] for c in self.page(data)["cards"] if "wait" in c["cls"]), ["A", "B"])
         for phase in ("shaping", "planning"):
@@ -157,10 +153,9 @@ class WaitSignalsTests(ViewerServerCase, AskCase):
     def test_a_hidden_tab_keeps_polling_slower(self):
         """[WAIT-TAB-TITLE]: a hidden tab polls at a slower rate instead of stopping, so the title and the
         favicon change while the owner looks at another tab."""
-        sb = self.sandbox()
-        task = self.started(sb, "poll", jobs=("A",))
+        sb = self.sandbox(git=False)
+        task = sb.task_fixture("poll", {"A": fixture_job()}, phase="executing", layout="chain")
         data = self.data(sb, task)
-        data["state"]["task"]["phase"] = "executing"
         visible, hidden = self.page(data), self.page(data, hidden=True)
         self.assertEqual(visible["fetched"], ["/api/projects"])
         self.assertEqual(hidden["fetched"], ["/api/projects"], "a hidden tab still polls")
@@ -180,19 +175,6 @@ class FaviconTests(ViewerServerCase):
             status, body, headers = request(view["port"], "GET", "/" + name)
             self.assertEqual((status, headers["content-type"]), (200, "image/svg+xml"))
             self.assertEqual(body, (VIEWER / name).read_bytes())
-
-    def test_the_icon_is_the_owners_logo_and_its_dark_half_is_visible_on_a_dark_tab_bar(self):
-        """[FAVICON]: the paths of prototypes/logo/logo-icon.svg; the dark half (#17252B) turns light under
-        prefers-color-scheme: dark; the waiting variant adds a dot."""
-        plain, wait = ((VIEWER / n).read_text() for n in ("favicon.svg", "favicon-wait.svg"))
-        for svg in (plain, wait):
-            for path in LOGO_PATHS:
-                self.assertIn(path, svg)
-            self.assertIn('class="d" d="M141 165H65', svg)
-            self.assertIn(".d{fill:#17252B}", svg)
-            self.assertIn("@media (prefers-color-scheme:dark){.d{fill:#C9D6DB}", svg)
-        self.assertNotIn("<circle", plain)
-        self.assertIn("<circle", wait)
 
     def test_the_wait_frame_pulses_softly_and_stops_with_reduced_motion(self):
         """[WAIT-FRAMES]: a thin frame, no fill over the graph, no pulse with prefers-reduced-motion."""

@@ -92,8 +92,7 @@ or nothing, and decision drafts into decision records.
    of commits and docs.
 2. **Quota is limited.** Not every step needs the biggest model.
 3. **A contract before code.** A spec checked early is cheaper than fixing several jobs. Every
-   job carries its own verify commands, and `sae` re-runs them before the merge: done is
-   checked, not claimed.
+   job carries its own verify commands. `sae` checks them and records the outcome before the merge.
 4. **Files outlive chats.** The task record is committed with the code, like code. What is not
    written down is lost at the next compaction.
 5. **Light in its complexity.** Complex work, done with simple, smart parts: plain files, one
@@ -173,10 +172,12 @@ decisions. For a task that fits one short session, a plain session is enough; sa
    routing table. Plan review; plan approval.
 3. **Execute.** One fresh worker per job, on the model and effort that `sae dispatch` prints.
    A chain of jobs runs in the task worktree; parallel jobs get their own branch and worktree.
-   `sae` re-runs every job's verify commands, merges the jobs into one task branch and gates the
-   finish on the job and integration reviews. When a review finding names a file that an
-   earlier round of the same review named, its fix must diagnose the shared cause, and the next
-   round judges that diagnosis. The user merges the task branch.
+   Workers run `sae verify <task> <JOB>` after committing and before reporting done.
+   `sae collect <task> <JOB>` reuses a passing record when the commit, clean worktree and ordered
+   commands match. Otherwise it runs the commands. Use `--reverify` on collect to force a run.
+   `sae` merges the jobs into one task branch and gates finish on the job and integration reviews.
+   When a review finding names a file that an earlier round named, its fix must diagnose the
+   shared cause. The next review round judges that diagnosis. The user merges the task branch.
 
 ### The seven problems and their fixes
 
@@ -236,7 +237,7 @@ These are the pictures in the README, as text.
   `npx skills add theyv/shape-and-execute --skill shape-and-execute -g -y --agent claude-code`
   (or `--agent codex`).
 - `sae` exit codes: 0 ok; 1 usage or precondition; 2 user config missing or old (run setup);
-  3 refused; 4 git problem; 5 re-run verify failed. User config:
+  3 refused; 4 git problem; 5 verify failed. User config:
   `~/.config/shape-and-execute/config.json`.
 - Viewer: `python3 <skill>/scripts/sae.py view --open`; it listens on 127.0.0.1 only and stops
   after four idle hours.
