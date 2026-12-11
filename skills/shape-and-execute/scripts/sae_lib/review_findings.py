@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Iterator
 
 from .common import read_text
+from .gitutil import git
 from .graph import review_rounds
 from .markdown import md_section, split_frontmatter, strip_html_comments
 from .tasks import Task, job_file, result_file
@@ -119,8 +120,21 @@ def local_path(path: Path, roots: tuple[Path, ...]) -> tuple[Path, Path] | None:
     return None
 
 
-def evidence_paths(evidence: str, roots: tuple[Path, ...], task_paths: set[str]) -> set[str]:
-    paths = set()
+@dataclass
+class EvidencePaths:
+    explicit: set[str] = field(default_factory=set)
+    basenames: set[str] = field(default_factory=set)
+
+    def confirmed(self, known_basenames: set[str]) -> set[str]:
+        return self.explicit | (self.basenames & known_basenames)
+
+
+def project_path(relative: Path, task_paths: set[str]) -> bool:
+    return bool(relative.parts) and ".tasks" not in relative.parts and relative.as_posix() not in task_paths
+
+
+def evidence_paths(evidence: str, roots: tuple[Path, ...], task_paths: set[str]) -> EvidencePaths:
+    paths = EvidencePaths()
     for token, link in citation_tokens(evidence):
         match = CITATION_RE.fullmatch(token.rstrip("."))
         if not match:
@@ -130,17 +144,20 @@ def evidence_paths(evidence: str, roots: tuple[Path, ...], task_paths: set[str])
             continue
         raw = raw.replace("\\", "/")
         path = Path(raw).expanduser()
+        has_directory = "/" in raw
+        if not (has_directory or location or link):
+            # Spelling alone cannot distinguish a basename from a test name.
+            if raw != ".." and project_path(path, task_paths):
+                paths.basenames.add(raw)
+            continue
         candidate = local_path(path, roots)
         if not candidate:
             continue
         absolute, relative = candidate
-        if not relative.parts or ".tasks" in relative.parts or relative.as_posix() in task_paths:
+        if not project_path(relative, task_paths):
             continue
-        # A bare dotted name can also be a qualified test or symbol name.
-        has_directory = "/" in raw
-        cited_file = FILE_NAME_RE.search(relative.name) and (has_directory or location or link)
-        if cited_file or (location and has_directory) or absolute.is_file():
-            paths.add(relative.as_posix())
+        if FILE_NAME_RE.search(relative.name) or (location and has_directory) or absolute.is_file():
+            paths.explicit.add(relative.as_posix())
     return paths
 
 
@@ -155,11 +172,26 @@ def shared_path(path: str, earlier: str) -> str | None:
 
 def findings_with_paths(
     text: str | None, roots: tuple[Path, ...], task_paths: set[str],
-) -> Iterator[tuple[ReviewFinding, set[str]]]:
+) -> Iterator[tuple[ReviewFinding, EvidencePaths]]:
     for finding in review_finding_blocks(text):
         evidence = finding.field("evidence", multiline=True) or ""
-        if paths := evidence_paths(evidence, roots, task_paths):
+        paths = evidence_paths(evidence, roots, task_paths)
+        if paths.explicit or paths.basenames:
             yield finding, paths
+
+
+def tracked_basenames(roots: tuple[Path, ...], task_paths: set[str], wanted: set[str]) -> set[str]:
+    found = set()
+    for root in roots:
+        if found == wanted:
+            break
+        if not root.is_dir():
+            continue
+        for spelling in git(root, "ls-files", "-z", check=False).split("\0"):
+            path = Path(spelling)
+            if path.name in wanted and project_path(path, task_paths) and local_path(path, (root,)):
+                found.add(path.name)
+    return found
 
 
 def recurring_findings(task: Task, review_id: str, text: str, config: dict | None) -> list[dict]:
@@ -180,7 +212,8 @@ def recurring_findings(task: Task, review_id: str, text: str, config: dict | Non
         for record in (job_file(task, job_id), result, *archived):
             task_paths.update((record.name, record.relative_to(task.dir).as_posix()))
 
-    current = [(finding, paths) for finding, paths in findings_with_paths(text, roots, task_paths)
+    current_round = list(findings_with_paths(text, roots, task_paths))
+    current = [(finding, paths) for finding, paths in current_round
                if finding.severity in ("blocking", "major")]
     if not current:
         return []
@@ -195,8 +228,18 @@ def recurring_findings(task: Task, review_id: str, text: str, config: dict | Non
             for finding, paths in findings_with_paths(earlier_text, roots, task_paths):
                 history.append((earlier_number, finding, paths))
 
+    if not history:
+        return []
+    round_paths = [paths for _, paths in current_round] + [paths for _, _, paths in history]
+    known_basenames = {path.rsplit("/", 1)[1] for paths in round_paths for path in paths.explicit if "/" in path}
+    if task.info.get("git"):
+        wanted = {name for paths in round_paths for name in paths.basenames} - known_basenames
+        known_basenames.update(tracked_basenames(roots, task_paths, wanted))
+    history = [(n, finding, paths.confirmed(known_basenames)) for n, finding, paths in history]
+
     marks = []
-    for finding, paths in current:
+    for finding, candidates in current:
+        paths = candidates.confirmed(known_basenames)
         files, earlier = set(), []
         for earlier_number, earlier_finding, earlier_paths in history:
             shared = {match for path in paths for old in earlier_paths if (match := shared_path(path, old))}

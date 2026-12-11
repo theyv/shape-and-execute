@@ -24,7 +24,6 @@ class EvidencePathTests(unittest.TestCase):
             outside.mkdir()
             (outside / "notice.py").touch()
             (root / "link").symlink_to(outside, target_is_directory=True)
-            (root / "view.py").touch()
             excluded = {"specs.md", "brief.md", "jobs/CORE.md", "CORE.result.md"}
             cases = [
                 ("`src/main.py:1-4,9–12`; `core/view.py:5`, `core/test.py:7–9`",
@@ -51,7 +50,8 @@ class EvidencePathTests(unittest.TestCase):
             ]
             for evidence, expected in cases:
                 with self.subTest(evidence=evidence):
-                    self.assertEqual(evidence_paths(evidence, (root,), excluded), expected)
+                    paths = evidence_paths(evidence, (root,), excluded)
+                    self.assertEqual(paths.confirmed({"view.py"}), expected)
 
     def test_both_review_layouts_read_only_evidence_of_each_finding(self):
         text = """## Findings
@@ -81,7 +81,7 @@ class EvidencePathTests(unittest.TestCase):
 """
         root = Path.cwd()
         parsed = [
-            (f.number, f.severity, evidence_paths(f.field("evidence", multiline=True) or "", (root,), set()))
+            (f.number, f.severity, evidence_paths(f.field("evidence", multiline=True) or "", (root,), set()).explicit)
             for f in review_finding_blocks(text)
         ]
         self.assertEqual(parsed, [("3", "major", {"src/cache.py", "src/read.py"}),
@@ -116,6 +116,8 @@ class RecurrenceCollectTests(ReviewFlowCase):
 
     def test_job_rounds_mark_the_replay_and_all_earlier_references_at_both_limits(self):
         sb = self.sandbox()
+        (sb.repo / "tests").mkdir()
+        sb.work(sb.repo, "tests/tracked.py", "", "Add tracked evidence fixture")
         marks_at_limit = {}
         for limit in (3, 10):
             slug = f"replay-{limit}"
@@ -128,16 +130,17 @@ class RecurrenceCollectTests(ReviewFlowCase):
             core_worktree = sb.task_worktree(task).parent / "CORE"
             marks, out = self.collect_findings(sb, task, slug, "REVIEW-CORE", "CORE", [
                 (3, "major", f"`{core_worktree / 'src/notice.py'}:14–16`"),
-                (4, "minor", "`src/store.py:7` and `src/first.py:4`"),
+                (4, "minor", "`src/store.py:7` and see first.py."),
                 (5, "major", "`specs.md:2` and `.tasks/example/jobs/CORE.md:4`"),
                 (6, "major", "CacheTests.testRetry"),
+                (7, "major", "See tracked.py and side.py."),
             ])
             self.assertEqual(marks, [])
             self.assertNotIn("is recurring", out.stderr)
             self.collect_findings(sb, task, slug, "REVIEW-SIDE", "SIDE", [(1, "major", "src/side.py:3")])
             self.fix(sb, task, slug, "CORE-FIX-1", "CORE")
             marks, out = self.collect_findings(sb, task, slug, "REVIEW-CORE-2", "CORE", [
-                (1, "major", "`notice.py:22`"),
+                (1, "major", "See notice.py and CacheTests.testRetry."),
                 (2, "minor", "`src/notice.py:23`"),
                 (3, "blocking", "`src/store.py:19`, `src/notice.py:23`"),
                 (4, "major", "`src/new.py:2`, `specs.md:2`"),
@@ -145,17 +148,20 @@ class RecurrenceCollectTests(ReviewFlowCase):
                 (6, "major", "`src/side.py:3`"),
                 (7, "major", "`src/store.py:25`"),
                 (8, "major", "`CacheTests.testRetry`"),
+                (9, "major", "See `tracked.py` and side.py."),
             ])
             self.assertEqual(marks, [
                 {"number": "1", "files": ["src/notice.py"], "earlier": [{"round": 1, "number": "3"}]},
                 {"number": "3", "files": ["src/notice.py", "src/store.py"],
                  "earlier": [{"round": 1, "number": "3"}, {"round": 1, "number": "4"}]},
                 {"number": "7", "files": ["src/store.py"], "earlier": [{"round": 1, "number": "4"}]},
+                {"number": "9", "files": ["tracked.py"], "earlier": [{"round": 1, "number": "7"}]},
             ])
             self.assertEqual([line for line in out.stderr.splitlines() if "is recurring" in line], [
                 "Finding 1 is recurring: src/notice.py (round 1, finding 3).",
                 "Finding 3 is recurring: src/notice.py, src/store.py (round 1, finding 3; round 1, finding 4).",
                 "Finding 7 is recurring: src/store.py (round 1, finding 4).",
+                "Finding 9 is recurring: tracked.py (round 1, finding 7).",
             ])
             self.fix(sb, task, slug, "CORE-FIX-2", "CORE")
             third_marks, out = self.collect_findings(sb, task, slug, "REVIEW-CORE-3", "CORE", [
