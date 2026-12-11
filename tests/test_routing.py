@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from saetest import Sandbox, SaeTestCase, config_for, dispatch_workspace, write_codex_catalog  # noqa: E402
+from saetest import Sandbox, SaeTestCase, config_for, dispatch_workspace, fixture_job, write_codex_catalog  # noqa: E402
 
 # The harness's tier L3 and an alternative pair, per harness (fake models of saetest).
 L3 = {"claude": ("c-big", "c-big", "high"), "codex": ("core", "cx-2-core", "medium")}
@@ -367,13 +367,12 @@ class FixRoutingTests(RoutingTestCase):
                 sb = self.second(orchestrator, points=["all-jobs"])
                 sb.env["SAE_HARNESS"] = orchestrator
                 slug = "fix-route"
-                task = sb.new_task(slug, slug)
-                for job, args in (("WRITER", ["--difficulty", "hard"]),
-                                  ("FIX", ["--fix-of", "WRITER", "--difficulty", "mechanical"])):
-                    sb.sae("job", "add", slug, job, "--kind", "implementation", *args)
-                    sb.job_file(task, job)
+                task = sb.task_fixture(slug, {
+                    "WRITER": fixture_job(difficulty="hard"),
+                    "FIX": fixture_job(difficulty="mechanical", fix_of="WRITER",
+                                       answers={"round": None, "selected": None}),
+                })
                 sb.sae("job", "override", slug, "WRITER", "--harness", other)
-                sb.approve_plan(slug)
                 expected = {"claude": ("c-small", "medium"), "codex": ("lite", "xhigh")}
                 model, effort = expected[orchestrator]
                 default_line = f"{orchestrator} · {model} · {effort} · harness: orchestrator harness"
@@ -381,7 +380,7 @@ class FixRoutingTests(RoutingTestCase):
                 self.assertIn(f"  FIX\n  {default_line}", start)
                 ready = sb.json("next", slug)
                 self.assertIsNone(ready["card"])
-                self.assertEqual(self.ready(sb, slug, "FIX")["model"], default_line)
+                self.assertEqual(next(job for job in ready["ready"] if job["id"] == "FIX")["model"], default_line)
 
                 dispatched = sb.json("dispatch", slug, "WRITER")
                 self.assertEqual(dispatched["harness"], other)
@@ -414,15 +413,16 @@ class FixRoutingTests(RoutingTestCase):
         task = self.executing(sb, slug, [("WRITER", []), ("FIX", ["--fix-of", "WRITER"]),
                                          ("SMALL", ["--fix-of", "WRITER", "--difficulty", "mechanical"])])
         sb.sae("set", slug, "fixer=codex")
-        self.assertIn("Task Fix provider", self.ready(sb, slug, "FIX")["model"])
-        self.assertTrue(self.ready(sb, slug, "WRITER")["model"].startswith("claude"))
+        ready = {job["id"]: job for job in sb.json("next", slug)["ready"]}
+        self.assertIn("Task Fix provider", ready["FIX"]["model"])
+        self.assertTrue(ready["WRITER"]["model"].startswith("claude"))
         bypass = sb.json("status", slug)["bypass"]
         self.assertTrue(bypass.endswith("FIX, SMALL"), bypass)
         self.assertIn(bypass, sb.sae("status", slug).stdout)
 
         def pairs():
-            return [tuple(self.ready(sb, slug, job)["routing"][k] for k in ("model", "effort"))
-                    for job in ("FIX", "SMALL")]
+            ready = {job["id"]: job["routing"] for job in sb.json("next", slug)["ready"]}
+            return [(ready[job]["model"], ready[job]["effort"]) for job in ("FIX", "SMALL")]
 
         rule = ("job", "override", slug, "REVIEW-WRITER", "--fixes", "--harness", "claude")
         sb.sae(*rule, "--model", "c-big")

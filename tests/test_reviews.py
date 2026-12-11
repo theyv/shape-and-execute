@@ -11,7 +11,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from saetest import SCRIPTS, Sandbox, SaeTestCase, dispatch_workspace
+from saetest import SCRIPTS, Sandbox, SaeTestCase, dispatch_workspace, fixture_job
 
 
 class ReviewFlowCase(SaeTestCase):
@@ -50,11 +50,12 @@ class ReviewFlowCase(SaeTestCase):
 
     def integration_task(self, sb: Sandbox, slug: str) -> str:
         """Two independent writers (worktrees layout) and a final validation, integration review on."""
-        task = self.planned(sb, slug, [
-            ("LEFT", "implementation", "", []),
-            ("RIGHT", "implementation", "", []),
-            ("FINAL", "validation", "LEFT,RIGHT", ["--final"]),
-        ], settings=["review=integration"])
+        task = sb.task_fixture(slug, {
+            "LEFT": fixture_job(),
+            "RIGHT": fixture_job(),
+            "FINAL": fixture_job("validation", needs=["LEFT", "RIGHT"], final=True),
+        }, review_points=["integration"])
+        sb.sae("start", slug)
         self.run_writer(sb, task, slug, "LEFT")
         out = self.run_writer(sb, task, slug, "RIGHT")
         self.assertIn("Added REVIEW-INTEGRATION", out)

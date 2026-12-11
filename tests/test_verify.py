@@ -10,16 +10,14 @@ import subprocess
 import sys
 import time
 
-from saetest import SAE, SaeTestCase
+from saetest import SAE, SaeTestCase, fixture_job
 
 
 class VerifyTests(SaeTestCase):
     def start(self, sb, jobs):
-        task = sb.new_task("Verify jobs", "verify-jobs")
+        task = sb.task_fixture("verify-jobs", {job: fixture_job("validation") for job in jobs})
         for job, commands in jobs.items():
-            sb.sae("job", "add", task, job, "--kind", "validation")
             sb.job_file(task, job, verify=commands)
-        sb.approve_plan(task)
         sb.sae("start", task)
         return task
 

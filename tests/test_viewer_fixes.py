@@ -14,7 +14,7 @@ import subprocess
 import sys
 import unittest
 
-from saetest import SAE, SCRIPTS
+from saetest import SAE, SCRIPTS, fixture_job
 from test_reviews import ReviewFlowCase
 from test_task_worktree import plan
 from test_viewer_server import ViewerServerCase, request, run_node
@@ -383,22 +383,23 @@ class FixControlsTests(ViewerServerCase, ReviewFlowCase):
         sb.sae("job", "override", task, fix, "--clear")
 
     def test_integration_fix_has_only_direct_override(self):
-        sb = self.sandbox()
-        task = self.integration_task(sb, "fix-controls-integration")
-        self.review(sb, task, task, "REVIEW-INTEGRATION", "integration", "changes-required")
-        sb.sae("job", "add", task, "FIX", "--kind", "implementation",
-               "--fix-of", "REVIEW-INTEGRATION", "--reason", "Review finding")
-        sb.job_file(task, "FIX")
+        sb = self.sandbox(git=False)
+        task = sb.task_fixture("fix-controls-integration", {
+            "REVIEW-INTEGRATION": fixture_job("review", target="integration", round=1,
+                                              status="done", verdict="changes-required"),
+            "FIX": fixture_job(fix_of="REVIEW-INTEGRATION", answers={"round": "REVIEW-INTEGRATION"}),
+        }, phase="executing", layout="chain", review_points=["integration"])
         self.open_viewer(sb, task)
         self.assert_fix_has_only_direct_override(sb, task, "FIX")
 
     def test_writer_and_review_share_one_rule_with_independent_optional_pins(self):
         sb = self.sandbox(points=["all-jobs"])
-        task = self.planned(sb, "fix-controls", [
-            ("WRITER", "implementation", "", []),
-            ("FIX", "implementation", "", ["--fix-of", "WRITER"]),
-            ("OTHER", "implementation", "", []),
-        ])
+        task = sb.task_fixture("fix-controls", {
+            "WRITER": fixture_job(),
+            "FIX": fixture_job(fix_of="WRITER", answers={}),
+            "OTHER": fixture_job(),
+        })
+        sb.sae("start", task)
         sb.sae("job", "override", task, "WRITER", "--model", "c-mid", "--effort", "medium")
         sb.sae("job", "override", task, "WRITER", "--review", "--model", "c-big", "--effort", "high")
         self.open_viewer(sb, task)

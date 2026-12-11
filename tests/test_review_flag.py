@@ -3,6 +3,7 @@
 import shutil
 import unittest
 
+from saetest import fixture_job
 from test_reviews import ReviewFlowCase
 from test_viewer_server import ViewerServerCase, request, run_node
 from test_graph_cards import OVR_JS
@@ -14,16 +15,15 @@ class ReviewFlagTests(ReviewFlowCase):
         for initial, final in ((False, True), (True, False)):
             with self.subTest(initial=initial):
                 slug = 'enable' if final else 'disable'
-                task = self.planned(sb, slug, [('ONE', 'implementation', '', ['--review'] if initial else [])],
-                                    settings=['review=selected-jobs'])
+                task = sb.task_fixture(slug, {'ONE': fixture_job(review=initial)}, review_points=['selected-jobs'])
+                sb.sae('start', slug)
                 self.run_writer(sb, task, slug, 'ONE', collect=False)
-                points = sb.json('status', slug)['settings']['review']['points']
                 sb.sae('job', 'edit', slug, 'ONE', '--review' if final else '--no-review', '--reason', 'scope changed')
                 event = [e for e in sb.events(task) if e['type'] == 'job.changed'][-1]
                 self.assertEqual((event['by'], event['reason'], event['changes']['review']),
                                  ('cli', 'scope changed', [initial, final]))
                 status = sb.json('status', slug)
-                self.assertEqual(status['settings']['review']['points'], points)
+                self.assertEqual(status['settings']['review']['points'], ['selected-jobs'])
                 from sae_lib.tasks import Task
                 from sae_lib.control import next_step_card
                 from sae_lib.reviews import planned_reviews
@@ -40,14 +40,14 @@ class ReviewFlagTests(ReviewFlowCase):
                 self.assertIn('done', sb.sae('job', 'edit', slug, 'ONE', '--review', '--reason', 'late', code=1).stderr)
 
     def test_review_points_keep_control_of_collection(self):
-        sb = self.sandbox()
+        sb = self.sandbox(git=False)
         for points, flagged, due in (('all-jobs', True, True), ('all-jobs', False, True),
                                      ('integration', True, False), ('integration', False, False)):
             with self.subTest(points=points, flagged=flagged):
                 slug = points + ('-on' if flagged else '-off')
-                task = self.planned(sb, slug, [('ONE', 'implementation', '', ['--review'] if not flagged else [])],
-                                    settings=['review=' + points])
-                self.run_writer(sb, task, slug, 'ONE', collect=False)
+                task = sb.task_fixture(slug, {'ONE': fixture_job(status='running', review=not flagged)},
+                                       phase='executing', layout='chain', review_points=[points])
+                sb.result(task, 'jobs/ONE.result.md', status='done', summary='checked', validation='pass', changes='none')
                 sb.sae('job', 'edit', slug, 'ONE', '--review' if flagged else '--no-review', '--reason', 'scope changed')
                 sb.sae('collect', slug, 'ONE')
                 jobs = sb.state(task)['jobs']

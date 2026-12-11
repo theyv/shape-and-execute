@@ -33,6 +33,8 @@ SKILL_DIR = REPO_ROOT / "skills" / "shape-and-execute"
 SCRIPTS = SKILL_DIR / "scripts"
 SAE = SCRIPTS / "sae.py"
 
+sys.path.insert(0, str(SCRIPTS))
+
 
 # Fake model names only: the skill never names real models, and neither do its tests.
 EFFORTS = ["low", "medium", "high", "xhigh", "max"]
@@ -125,6 +127,13 @@ def clean_env() -> dict:
     """os.environ without the owner's git, harness and sae variables, plus the test git identity."""
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CODEX_", "CLAUDE", "SAE_", "GIT_"))}
     env.update(GIT_IDENTITY)
+    if sys.platform == "darwin":
+        # Use the installed Git directly when available. The system launcher
+        # adds overhead to every Git subprocess in the scenario tests.
+        for git_bin in (Path("/opt/homebrew/opt/git/bin"), Path("/usr/local/opt/git/bin")):
+            if (git_bin / "git").is_file():
+                env["PATH"] = str(git_bin) + os.pathsep + env["PATH"]
+                break
     return env
 
 
@@ -154,6 +163,8 @@ def base_repo() -> Path:
         git("config", "user.name", "Tester")
         git("config", "user.email", "t@example.com")
         git("config", "core.hooksPath", str(hooks))
+        # A detached maintenance process could change the template while a sandbox copies it.
+        git("config", "maintenance.auto", "false")
         (repo / "README.md").write_text("# demo\n")
         (repo / "app.txt").write_text("line one\n")
         git("add", ".")
@@ -241,6 +252,31 @@ class Sandbox:
     def new_task(self, title: str, slug: str) -> str:
         return self.json("new", title, "--slug", slug)["task"]
 
+    def task_fixture(self, slug: str, jobs: dict, *, phase="planning", settings=None, review_points=None, **info) -> str:
+        """Seed a task whose test starts after plan approval."""
+        from sae_lib.tasks import Task, is_generated
+
+        task_id = self.new_task(slug, slug)
+        task = Task(self.repo, task_id)
+        task.load()
+        updated = {**task.settings, **(settings or {})}
+        if review_points is not None:
+            updated["review"] = {**updated["review"], "points": list(review_points)}
+        if updated != task.settings:
+            task.write_settings(updated)
+        task.info.update(phase=phase, **info)
+        (task.dir / "specs.md").write_text(MIN_SPEC)
+        task.jobs.update(jobs)
+        for job_id, job in jobs.items():
+            if not is_generated(job_id, job):
+                self.job_file(task_id, job_id)
+            task.event("job.added", job=job_id, kind=job["kind"], needs=job["needs"])
+        for gate in ("spec", "plan"):
+            task.event(f"{gate}.approved", by="Tester")
+            task.info["approvals"][gate] = {"at": task.new_events[-1]["at"], "by": "Tester"}
+        task.save()
+        return task_id
+
     def task_dir(self, task: str) -> Path:
         """The live task folder: the home checkout before start, the task worktree after."""
         home = self.repo / ".tasks" / task
@@ -306,6 +342,12 @@ def covers_of(folder: Path) -> list[str]:
     job covers it; nothing for a task with its own spec."""
     spec = folder / "specs.md"
     return [TEST_REQ] if not spec.exists() or spec.read_text() == MIN_SPEC else []
+
+
+def fixture_job(kind="implementation", *, needs=(), difficulty="normal", **fields) -> dict:
+    from sae_lib.tasks import new_job
+
+    return {**new_job(kind, list(needs), difficulty), **fields}
 
 
 def dispatch_workspace(sb: Sandbox, task: str, job: str, *extra: str) -> Path:

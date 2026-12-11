@@ -10,7 +10,7 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
-from saetest import Sandbox
+from saetest import Sandbox, fixture_job
 from test_reviews import ReviewFlowCase
 
 # The approved text (specs.md, Technical contract) with the fill-ins of the replayed case.
@@ -87,8 +87,9 @@ class RecurringFixCase(ReviewFlowCase):
         return data
 
     def job_task(self, sb: Sandbox, slug: str) -> str:
-        task = self.planned(sb, slug, [("CORE", "implementation", "", ["--review"])],
-                            settings=["review=selected-jobs", "max-review-rounds=6"])
+        task = sb.task_fixture(slug, {"CORE": fixture_job(review=True)},
+                               review_points=["selected-jobs"], settings={"max_review_rounds": 6})
+        sb.sae("start", slug)
         self.run_writer(sb, task, slug, "CORE")
         return task
 
@@ -266,12 +267,16 @@ class CauseCollectTests(RecurringFixCase):
             ("disputed", "no shared cause: disputed", "- Finding 1: the input cannot occur."),
         ):
             with self.subTest(slug=slug):
-                sb = Sandbox(self.tmp / slug)
-                task = self.job_task(sb, slug)
-                self.replay_rounds(sb, task, slug)
-                self.add_fix(sb, task, slug, "CORE-FIX-2", "CORE", "--findings", "1")
-                prompt = sb.json("dispatch", slug, "CORE-FIX-2")["prompt"]
-                self.assertIn(PARAGRAPH, prompt)
+                folder = self.tmp / slug
+                folder.mkdir()
+                sb = Sandbox(folder, git=False)
+                mark = {"number": "1", "files": ["src/notice.py"], "earlier": [{"round": 1, "number": "3"}]}
+                task = sb.task_fixture(slug, {
+                    "CORE": fixture_job(status="done", review_rounds=2),
+                    "CORE-FIX-2": fixture_job(status="running", fix_of="CORE",
+                                              answers={"round": "REVIEW-CORE-2", "selected": ["1"],
+                                                       "findings": ["1"], "recurring": [mark]}),
+                }, phase="executing", layout="chain")
                 before = sb.state(task)["jobs"]
                 self.write_result(sb, task, "CORE-FIX-2", changes="none", dispute=dispute)
                 refused = sb.sae("collect", slug, "CORE-FIX-2", code=3)
