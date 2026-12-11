@@ -22,8 +22,9 @@ from .markdown import strip_html_comments
 SECTION_TITLE = "Project Stakes"
 INSTRUCTION_FILES = ("AGENTS.md", "CLAUDE.md")  # read after the profile, in this order
 LONG_SECTION_LINES = 15  # a longer section is named in the prompt, not pasted
-# The five labels of the profile template's section; a line with a label and no value is empty.
-LABELS = ("Who uses it and why", "Acceptable breakage", "What matters now", "Don't build", "So build it like")
+# The labels of the profile template's section, in its order; a line with a label and no value is empty.
+LABELS = ("Who uses it and why", "Acceptable breakage", "Backward compatibility", "What matters now", "Don't build",
+          "So build it like")
 _LABEL_ONLY = re.compile(r"^\s*[-*]?\s*(?:" + "|".join(re.escape(l).replace("'", "['’]") for l in LABELS)
                          + r")\s*:\s*$", re.I)
 _HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
@@ -183,8 +184,9 @@ def status_line(root: Path, found: Stakes | None) -> str:
 ASK_EXAMPLE = """\
 - Who uses it and why: A game for a kid to play in the evenings.
 - Acceptable breakage: Any. We restart and laugh; at worst a high score is lost.
+- Backward compatibility: None. An old save may stop loading after an update; the game must still start.
 - What matters now: Speed. We are still finding out what is fun.
-- Don't build: Save-file versioning or recovery for nearly impossible races.
+- Don't build: Recovery for nearly impossible races.
 - So build it like: A toy."""
 
 
@@ -197,13 +199,16 @@ def ask_text(root: Path) -> str:
         "Project Stakes say how much care this project needs. Every worker builds to that bar and every",
         "reviewer judges the work against it; that is what they are for. You set them once per repository.",
         "They are kept in `.tasks/repo/profile.md`; edit them later in the GUI or in the file.",
-        "Ask the five bullets one by one. For each, show your draft from AGENTS.md or CLAUDE.md and the",
+        "Ask the six bullets one by one. For each, show your draft from AGENTS.md or CLAUDE.md and the",
         "README; where they say nothing, propose your best guess. The owner confirms or corrects.",
         "  1. Who uses it and why?",
         "  2. Acceptable breakage: how much, in one or two sentences?",
-        "  3. What matters now?",
-        "  4. Don't build (optional): what have agents already overbuilt here?",
-        "  5. So build it like: a toy, a tool for friends, a product people pay for, or a bank?",
+        "  3. Backward compatibility (optional): must old saved data, formats and configs keep working",
+        "     after a change? If not, what must still hold? Even \"None\" names it, usually: old data",
+        "     never crashes the tool or blocks normal work.",
+        "  4. What matters now?",
+        "  5. Don't build (optional): what have agents already overbuilt here?",
+        "  6. So build it like: a toy, a tool for friends, a product people pay for, or a bank?",
         "A model answer, for a small game for a kid:",
         *(f"    {line}" for line in ASK_EXAMPLE.split("\n")),
         "The owner may skip this: the profile then gets the \"not set\" line, agents set the bar themselves",
