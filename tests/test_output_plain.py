@@ -202,7 +202,10 @@ class ViewerRenameTests(SaeTestCase):
     def test_doctor_repo_checks_viewer_files_and_known_repository(self):
         sb = self.sandbox()
         sb.new_task("Viewer", "viewer")
-        self.assertEqual((sb.repo / ".tasks" / ".gitignore").read_text(), ".lock\n")
+        self.assertEqual(
+            (sb.repo / ".tasks" / ".gitignore").read_text(),
+            ".lock\n/done/*/jobs/*.verify.log\n",
+        )
         out = sb.sae("doctor", "--repo", code=1).stdout  # the sandbox has no Codex subagent cap
         self.assertIn("✓ viewer files exist; repository known", out)
         repos = json.loads((sb.viewer_state / "repos.json").read_text())["repos"]

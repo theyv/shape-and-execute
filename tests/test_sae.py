@@ -55,7 +55,10 @@ class TaskTests(SaeTestCase):
         self.assertIn("Intent: Claims status self-service", (folder / "intent.md").read_text())
         settings = json.loads((folder / "settings.json").read_text())
         self.assertEqual(settings["max_verify_failures"], 3)
-        self.assertEqual((sb.repo / ".tasks" / ".gitignore").read_text(), ".lock\n")
+        self.assertEqual(
+            (sb.repo / ".tasks" / ".gitignore").read_text(),
+            ".lock\n/done/*/jobs/*.verify.log\n",
+        )
         self.assertEqual(sb.state(task)["task"]["orchestrator_harness"], "claude")
         status = sb.json("status", "claims-status")
         self.assertEqual(status["phase"], "shaping")
