@@ -230,6 +230,13 @@ class LaneReviewPointsTests(SaeTestCase):
         sb.sae("approve", "planleft", "plan")
         self.assertIn("plan", sb.state(task)["task"]["approvals"])
 
+    def test_an_ordinary_settings_change_keeps_its_json_fields(self):
+        sb = self.sandbox(points=DEFAULT_POINTS)
+        new_task(sb, "plainset", jobs=("A",))
+        data = sb.json("set", "plainset", "interaction=auto")
+        self.assertEqual(set(data), {"changes", "settings"})
+        self.assertEqual(data["settings"]["lane"], "full")
+
     def test_help_names_the_lane(self):
         sb = self.sandbox()
         self.assertIn("lane (fast|full", sb.sae("set", "--help").stdout)
@@ -325,6 +332,14 @@ class ApproveBothTests(ReviewFlowCase):
         new_task(sb, "jsonboth", "--fast")
         data = sb.json("approve", "jsonboth", "spec", "plan")
         self.assertEqual((data["approved"], data["gates"], data["phase"]), ("spec plan", ["spec", "plan"], "planning"))
+
+    def test_single_approvals_keep_their_json_fields(self):
+        sb = self.sandbox(points=DEFAULT_POINTS)
+        new_task(sb, "jsonone", jobs=("A",))
+        sb.sae("set", "jsonone", "review=integration")
+        fields = {"approved", "by", "phase", "warnings"}  # as before the fast lane
+        self.assertEqual(set(sb.json("approve", "jsonone", "spec")), fields)
+        self.assertEqual(set(sb.json("approve", "jsonone", "plan")), fields)
 
     def test_the_full_flow_keeps_its_warning_and_single_approvals_work_as_before(self):
         sb = self.sandbox(points=DEFAULT_POINTS)

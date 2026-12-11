@@ -140,8 +140,9 @@ def cmd_set(args) -> int:
         retired = retire_gate_reviews(task, new["review"]["points"]) if entered_fast else []
         card = settings_card(new, task.info.get("orchestrator_harness"),
                              title="Settings" if changes else "Settings (unchanged)")
-        data = {"settings": new, "changes": changes, "removed": retired}
+        data = {"settings": new, "changes": changes}
         if retired:
+            data["removed"] = retired
             card += f"\nRemoved {', '.join(retired)}: not dispatched, and its review point is now off."
         if entered_fast:
             data["entry_message"] = fast_lane_entry_message(task.id, new["review"]["points"])
@@ -220,9 +221,11 @@ def cmd_approve(args) -> int:
                       f"Another session:\n  sae start {task.id} --harness claude|codex")  # [RESUME-HARNESS-HINT]
         else:
             follow = f"Next: planning: load {mode_file(task.settings, 'plan')}"
+        data = {"approved": " ".join(gates), "by": by, "phase": task.phase, "warnings": warnings}
+        if both:  # single approvals keep their fields ([APPROVE-BOTH])
+            data["gates"] = list(gates)
         emit(args, (report + "\n" if report else "")
-             + f"{'Spec and plan' if both else gates[0].capitalize()} approved by {by}.\n" + follow,
-             {"approved": " ".join(gates), "gates": list(gates), "by": by, "phase": task.phase, "warnings": warnings})
+             + f"{'Spec and plan' if both else gates[0].capitalize()} approved by {by}.\n" + follow, data)
     return EXIT_OK
 
 
