@@ -27,9 +27,13 @@ class ReviewFlowCase(SaeTestCase):
         return task
 
     def run_writer(self, sb: Sandbox, task: str, slug: str, job: str, *, collect: bool = True) -> str:
-        ws = dispatch_workspace(sb, task, job)
+        data = sb.json("dispatch", task, job)
+        ws = Path(data["workspace"])
         sb.work(ws, f"{job.lower()}.txt", f"{job}\n", f"{job}: work")
         sb.result(task, f"jobs/{job}.result.md", status="done", summary=job, validation="pass", changes="made")
+        if "Write `## Cause` in your result" in data.get("prompt", ""):  # the worker follows the approach paragraph
+            with (sb.task_dir(task) / "jobs" / f"{job}.result.md").open("a") as result:
+                result.write("## Cause\nno shared cause: each finding is its own case.\n")
         return sb.sae("collect", slug, job).stdout if collect else ""
 
     def review(self, sb: Sandbox, task: str, slug: str, review: str, target: str, verdict: str) -> dict:

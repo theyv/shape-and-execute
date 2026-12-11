@@ -151,7 +151,9 @@ decisions. For a task that fits one short session, a plain session is enough; sa
 3. **Execute.** One fresh worker per job, on the model and effort that `sae dispatch` prints.
    A chain of jobs runs in the task worktree; parallel jobs get their own branch and worktree.
    `sae` re-runs every job's verify commands, merges the jobs into one task branch and gates the
-   finish on the job and integration reviews. The user merges the task branch.
+   finish on the job and integration reviews. When a review finding names a file that an
+   earlier round of the same review named, its fix must diagnose the shared cause, and the next
+   round judges that diagnosis. The user merges the task branch.
 
 ### The seven problems and their fixes
 

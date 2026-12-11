@@ -19,7 +19,7 @@ conflict is a decision: escalate it.
 - Decide ordinary implementation details yourself, from the spec, the code base and its
   conventions. Do not ask about them.
 - Stay inside the job's scope and boundaries. What lies outside it becomes a finding: report,
-  do not fix.
+  do not fix, unless your prompt says otherwise.
   `sae finding new "<title>" --type defect|friction|follow-up --confidence <c> --source <task>/<ID>`.
   `defect`: something looks broken. `friction`: finding something took far too long; say what
   was missing (documentation, structure, a huge file). `follow-up`: work outside the job that
@@ -32,7 +32,8 @@ conflict is a decision: escalate it.
 - If you see a different approach that would stop the same kind of finding from coming
   back, finish your job anyway and describe it under `## Approach proposal` in your result,
   also when a "do not" in your job blocks it: name that limit and why its reason is weak.
-  The next review judges it.
+  A change that the spec or a boundary forbids is no reason to park: name it there.
+  An ambiguity or contradiction in the spec still is.
 - Commit on your branch at meaningful checkpoints. Read [commit-message.md](../commit-message.md)
   before your first commit. Never push. Never switch branches.
 

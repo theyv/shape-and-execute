@@ -16,7 +16,9 @@ from .findings import ADR_INDEX, adr_folders, adr_pointer_records, decision_inpu
 from .gitutil import git
 from .graph import fix_target, review_rounds
 from .markdown import split_frontmatter
-from .park_story import approach_check, proposal_results
+from .fix_answers import approach_fill_ins, next_review_inputs
+from .park_story import proposal_results
+from .review_findings import recurrence_lines
 from .routing import job_context
 from .stakes import prompt_block
 from .tasks import Task, as_list, job_file, job_meta, result_file, tasks_dir
@@ -39,18 +41,36 @@ STAKES_NOT_SET_LINE = ("Project Stakes: how much care this project needs. Not se
 APPROACH_PROPOSAL_POINTER = 'Read first: the "Approach proposal" in {result}'
 # [WRITER-COMMAND] a dispatch that moved the job's earlier result aside (`empty_result_slot`).
 EARLIER_RESULT_POINTER = "Read first: your earlier result, moved aside: {path}. Build on it and write the full result again."
-# [APPROACH-CHECK] the fix of changes-required round k of its target, for k >= max-review-rounds - 1.
-APPROACH_PARAGRAPH = """FIX {fix} of {target}. {target} parks for the user after review round {max_rounds}.
-Before you patch, read the earlier review rounds of {target} and answer under "Decisions taken"
-in your result:
-1. Do the findings share one cause? Typical causes: the same value computed in several
-   places; a function that gets a new special case in every round; a requirement read
-   wider than the spec states.
-2. Would a different approach remove that cause, so the same kind of finding cannot come
-   back? Typical approaches: one function that every place calls; a value stored once
-   instead of derived; a smaller reading of the requirement.
-If yes and it fits your job, use it. If your job forbids it, still make your best fix and
-describe the approach under "Approach proposal" in your result."""
+# [APPROACH-PARAGRAPH] the fix of a round with recurring findings it answers: the text the owner
+# approved (draft v3); sae replaces only {ids}, {earlier findings} and {file}.
+APPROACH_PARAGRAPH = """Finding {ids} repeats an area: {earlier findings} named {file}. Read those findings and the
+results of the fixes that answered them, with their Decisions taken and Risks.
+
+1. Write `## Cause` in your result, one entry for each area. State the rule, value or
+   assumption that is wrong in this finding and the earlier ones, not the case that failed.
+2. If they share no cause, write "no shared cause" and why. Then fix the named findings as
+   usual and do not restructure.
+3. The cause may be an earlier fix, or a requirement read wider or narrower than the spec.
+   Then correct that fix or reading. Do not add a layer beside it.
+4. A stricter version of the same rule, word list or pattern is the same fix again. Examples
+   of what ended such loops before, not orders: one table over a closed set of kinds; a stored
+   or structured value instead of re-read text; a refusal where the code cannot decide.
+5. Before you finish, ask what case of the same kind your fix leaves open. If you can name
+   one, you are still patching: change the fix.
+6. Fix every place that has this cause, not only the named findings, and leave other places
+   alone. This overrides a job scope that lists only the findings, and the rule that other
+   problems become findings. It does not override the spec or a boundary of the job.
+7. If removing the cause needs a change that the spec or a boundary forbids, do not make it.
+   Fix what you may, and describe the needed change under `## Approach proposal`.
+8. Test the class, not the case: run every earlier example of this area through the changed
+   code. Where the cause is a set of kinds, cover every kind; the test fails on a kind it
+   cannot classify and never skips it. Where state is involved, cover data written before your
+   fix, a restart, and a failed read or write."""
+APPROACH_READS = "The earlier findings and the fixes that answered them:"
+# [CAUSE-CHECK] review round k + 1: the Cause section of each fix of round k that carried the
+# paragraph, and each finding of round k let go in triage.
+CAUSE_POINTER = 'Read first: the "Cause" in {result}. Check recurring {findings} of {round} against it.'
+LET_GO_POINTER = "Let go in triage: {round} finding {finding}: {reason}"
 
 
 def profile_meta(task: Task) -> dict:
@@ -244,13 +264,40 @@ def decision_source_lines(task: Task, target: str | None) -> list[str]:
 
 
 def approach_lines(task: Task, job_id: str) -> list[str]:
-    """[APPROACH-CHECK]: the approach paragraph of a fix job near the round limit, filled in, and
-    the earlier review rounds it asks the worker to read; empty when it is not due."""
-    check = approach_check(task, job_id)
-    if not check:
+    """[APPROACH-PARAGRAPH]: the approach paragraph of a fix that answers recurring findings,
+    filled in, and the files it asks the worker to read; empty for any other job."""
+    fill = approach_fill_ins(task, job_id)
+    if not fill:
         return []
-    paragraph = APPROACH_PARAGRAPH.format(fix=check["fix"], target=check["target"], max_rounds=check["max_rounds"])
-    return [paragraph, f"Review rounds of {check['target']} so far:", *[f"  {path}" for path in check["earlier_rounds"]]]
+    paragraph = (APPROACH_PARAGRAPH.replace("{ids}", fill["ids"]).replace("{earlier findings}", fill["earlier"])
+                 .replace("{file}", fill["files"]))
+    mapping = list(recurrence_lines(fill["marks"])) if len(fill["marks"]) > 1 else []
+    return [paragraph, *mapping, APPROACH_READS, *[f"  {path}" for path in fill["reads"]]]
+
+
+def fix_line(task: Task, job_id: str) -> str:
+    """What a fix job answers: the review round and the findings selected at dispatch."""
+    job = task.jobs[job_id]
+    target, answers = job["fix_of"], job.get("answers") or {}
+    selected = answers.get("findings", answers.get("selected"))
+    findings = ""
+    if selected is not None:
+        findings = f", findings {', '.join(selected)}" if selected else ", no findings to address"
+    review = answers.get("round")
+    if not review and fix_target(task, job_id):
+        done = [r for r in review_rounds(task, target) if task.jobs[r]["status"] == "done"]
+        review = done[-1] if done else None
+    head = f"Fixes job {target}" if fix_target(task, job_id) else f"Fixes findings of {target}"
+    return head + (f" — review to address: {result_file(task, review)}{findings}" if review else "")
+
+
+def review_input_lines(task: Task, review_id: str) -> list[str]:
+    """[FIX-WORKER], [CAUSE-CHECK]: what review round k + 1 judges besides the findings of round k."""
+    causes, let_go = next_review_inputs(task, review_id)
+    return ([APPROACH_PROPOSAL_POINTER.format(result=path) for path in proposal_results(task, review_id)]
+            + [CAUSE_POINTER.format(result=path, findings=findings, round=round_) for path, findings, round_ in causes]
+            + [LET_GO_POINTER.format(round=round_, finding=finding, reason=reason)
+               for round_, finding, reason in let_go])
 
 
 def build_prompt(task: Task, job_id: str, workdir: Path, branch: str | None, model: dict,
@@ -284,13 +331,7 @@ def build_prompt(task: Task, job_id: str, workdir: Path, branch: str | None, mod
             pointer("Repo profile — validation, hot files:  ", profile),
         ]
         if job.get("fix_of"):
-            target = job["fix_of"]
-            if fix_target(task, job_id):
-                done = [r for r in review_rounds(task, target) if task.jobs[r]["status"] == "done"]
-                lines.append(f"Fixes job {target}" + (f" — review to address: {result_file(task, done[-1])}"
-                                                      if done else ""))
-            elif target in task.jobs:
-                lines.append(f"Fixes findings of {target} — review to address: {result_file(task, target)}")
+            lines.append(fix_line(task, job_id))
             lines += approach_lines(task, job_id)
         if kind == "integration" and job.get("target"):
             lines.append(f"Merge in progress in the workdir: {job_branch(task, job['target'])} into the task "
@@ -323,6 +364,12 @@ def build_prompt(task: Task, job_id: str, workdir: Path, branch: str | None, mod
         result_template = "research-report.md" if kind == "research" else "job-result.md"
     elif kind == "review":
         target = job.get("target")
+        previous = earlier_round(task, job_id)
+        follow_up = ", plus any listed Cause sections or Approach proposals."
+        findings_scope = None
+        if previous:
+            findings_scope = (f"Round {job.get('round')} — check only the findings of: "
+                              f"{result_file(task, previous)}{follow_up}")
         lines.append(f"Target: {target}")
         if target == "spec":
             lines += [pointer("Intent:                                ", intent),
@@ -343,14 +390,14 @@ def build_prompt(task: Task, job_id: str, workdir: Path, branch: str | None, mod
                       pointer("Spec:                                  ", spec)]
             branch = task.info.get("branch")
             git_c = f"git -C {shlex.quote(str(task.root))}"
-            previous = earlier_round(task, job_id)
             since = job.get("since")
             if previous and job.get("limit") == "changes":
-                lines.append(f"Round {job.get('round')} after a late merge — review only the changes since {previous}.")
+                lines.append(f"Round {job.get('round')} after a late merge — review only the changes "
+                             f"since {previous}{follow_up}")
                 if since and branch:
                     lines.append(f"Diff — the new changes: {git_c} diff {since}..{branch}")
             elif previous:
-                lines.append(f"Round {job.get('round')} — check only the findings of: {result_file(task, previous)}")
+                lines.append(findings_scope)
                 if since and branch:
                     lines.append(f"Diff — the fixes: {git_c} diff {since}..{branch}")
             elif base and branch:
@@ -365,10 +412,9 @@ def build_prompt(task: Task, job_id: str, workdir: Path, branch: str | None, mod
             target_dir, _ = workspace_of(task, target, config)
             if target_dir != task.root and target_dir.exists():
                 lines.append(f"Job worktree (read only): {target_dir}")
-            previous = earlier_round(task, job_id)
             if previous:
-                lines.append(f"Round {job.get('round')} — check only the findings of: {result_file(task, previous)}")
-        lines += [APPROACH_PROPOSAL_POINTER.format(result=path) for path in proposal_results(task, job_id)]
+                lines.append(findings_scope)
+        lines += review_input_lines(task, job_id)
         lines += ["Workdir — read-only; run every command here:", f"  {task.root}"]
         result_template = "review.md"
     else:  # decision

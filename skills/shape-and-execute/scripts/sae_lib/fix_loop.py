@@ -9,7 +9,7 @@ import re
 from .common import EXIT_OK, EXIT_USAGE, WRITER_KINDS, changed_by, emit, fail, iso, read_text
 from .gitutil import find_root
 from .graph import fix_target, is_dropped, last_changes_round, last_round, requires_changes, review_rounds
-from .markdown import md_section, split_frontmatter, strip_html_comments
+from .review_findings import ReviewFinding, finding_label, review_finding_blocks
 from .tasks import Task, open_task, result_file
 
 # Pointers into the skill's files name the path relative to the skill folder.
@@ -32,9 +32,14 @@ def fix_job_command(task: Task, target: str) -> str:
 
 
 def let_go_line(task: Task, review_id: str) -> str:
-    """[TRIAGE]: the command that logs one finding the orchestrator sets aside: by its number, or
-    by its title when the review numbers none."""
-    name = "<exact title>" if by_title(task, review_id) else "<number>"
+    """[TRIAGE]: the command that logs one finding by number or exact title."""
+    name = "<number>"
+    if task.jobs[review_id]["status"] == "done":
+        found = round_findings(task, review_id)
+        if not any(f.number for f in found):
+            name = "<exact title>"
+        elif any(f.number is None for f in found):
+            name = "<number or exact title>"
     return f'sae log {task.id} decision --job {review_id} --let-go "{name}" --reason "<why>"'
 
 
@@ -230,21 +235,6 @@ def register_accept_review(sub, command) -> None:
 
 # ------------------------------------------------------------------ final report
 
-FINDING_HEADING_RE = re.compile(r"^###\s+(?:(\d+)[.)]\s*)?(.+?)(?:\s+[—–-]+\s+(?:blocking|major|minor)\b.*)?\s*$",
-                                re.I)
-
-
-def review_findings(text: str | None) -> list[tuple[str | None, str]]:
-    """(number, title) of each `### <n>. <title> — <severity>` under `## Findings` of a review."""
-    section = md_section(split_frontmatter(text or "")[1], "Findings") or ""
-    found = []
-    for line in strip_html_comments(section).splitlines():
-        m = FINDING_HEADING_RE.match(line.strip())
-        if m and not m.group(2).startswith("<"):
-            found.append((m.group(1), m.group(2).strip()))
-    return found
-
-
 LET_GO_RE = re.compile(r"^\s*(?:finding\s*)?#?(\d+)\.?\s*:\s*(.*)$", re.I | re.S)
 
 
@@ -259,14 +249,16 @@ def let_go_finding(summary: str | None) -> tuple[str | None, str]:
     return (m.group(1), m.group(2).strip()) if m else (None, str(summary or ""))
 
 
-def round_findings(task: Task, review_id: str) -> list[tuple[str | None, str]]:
-    return review_findings(read_text(result_file(task, review_id)) if review_id in task.jobs else None)
+def round_findings(task: Task, review_id: str) -> list[ReviewFinding]:
+    text = read_text(result_file(task, review_id)) if review_id in task.jobs else None
+    return list(review_finding_blocks(text))
 
 
-def by_title(task: Task, review_id: str) -> bool:
-    """A done review that numbers none of its findings: a let-go names the finding by its title."""
-    done = review_id in task.jobs and task.jobs[review_id]["status"] == "done"
-    return done and not any(n for n, _ in round_findings(task, review_id))
+def finding_lookup(findings: list[ReviewFinding]) -> dict[str, ReviewFinding]:
+    """Find the reference stored by triage. Explicit numbers take precedence over titles."""
+    lookup = {f.title: f for f in findings if f.number is None}
+    lookup.update((f.number, f) for f in findings if f.number is not None)
+    return lookup
 
 
 def title_let_go(titles: list[str], summary: str | None) -> tuple[str | None, str]:
@@ -293,65 +285,55 @@ def resolve_let_go(task: Task, review_id: str, finding_arg: str, reason: str | N
                           f"sae collect {task.id} {review_id}.")
     line = let_go_line(task, review_id)
     found = round_findings(task, review_id)
-    listing = "; ".join(f"{n}: {t}" if n else t for n, t in found) or "none"
+    listing = "; ".join(f"{f.number}: {f.title}" if f.number else f.title for f in found) or "none"
     reason = (reason or "").strip()
     if not reason:
         return None, "", f"--let-go needs --reason <why>:\n  {line}"
     name = (finding_arg or "").strip()
     number = WHOLE_NUMBER_RE.match(name)  # a number only when the whole argument is one
     key = number.group(1) if number else None
-    if by_title(task, review_id):
-        titles = [t for _, t in found]
-        if titles.count(name) == 1:
-            return name, reason, None
-        problem = "more than one finding titled" if titles.count(name) > 1 else "no finding titled"
+    numbers = [f.number for f in found if f.number is not None]
+    matches = [f for f in found if f.title == name or (key is not None and f.number == key)]
+    if len(matches) == 1:
+        ref = matches[0].reference
+        return ref.get("number", matches[0].title), reason, None
+    if not numbers:
+        problem = "more than one finding titled" if matches else "no finding titled"
         return None, "", f"{review_id} has {problem} \"{name}\"; its findings are: {listing}.\n  {line}"
-    numbers = [n for n, _ in found if n]
-    by_name = [n for n, t in found if n and t == name]  # an exact title of a numbered review
-    if key is not None and by_name and by_name != [key]:
-        return None, "", (f"{review_id}: \"{name}\" names more than one finding (number {key} and the title of "
-                          f"finding {by_name[0]}); its findings are: {listing}.\n  {line}")
-    if key is None:
-        if len(by_name) == 1:
-            return by_name[0], reason, None
-        key = name
-    if numbers.count(key) != 1:
-        problem = "has no finding" if key not in numbers else "numbers finding"
-        tail = "" if key not in numbers else " more than once"
-        return None, "", f"{review_id} {problem} \"{key}\"{tail}; its findings are: {listing}.\n  {line}"
-    return key, reason, None
+    if numbers.count(key) > 1:
+        return None, "", f"{review_id} numbers finding \"{key}\" more than once; its findings are: {listing}.\n  {line}"
+    if matches:
+        return None, "", f'{review_id}: "{name}" names more than one finding; its findings are: {listing}.\n  {line}'
+    return None, "", f'{review_id} has no finding "{key or name}"; its findings are: {listing}.\n  {line}'
 
 
 def let_go_lines(task: Task, events: list[dict]) -> list[str]:
     """[LET-GO-REPORT]: every finding let go, once, with its reason: each finding a --let-go
-    decision names by number, or by title when its review numbers none (the latest reason wins),
+    decision names by number or title (the latest reason wins),
     then each other finding of an accepted review or round with the acceptance reason."""
     decisions = [e for e in events if e["type"] == "decision"]
-    titles: dict[str, dict[str, str]] = {}
-    let_go: set[tuple[str, str]] = set()  # (review, number) or (review, title) of a finding let go
+    lookups: dict[str, dict[str, ReviewFinding]] = {}
     lines_of: dict[tuple[str, str], int] = {}
     lines: list[str] = []
     for event in decisions:
         if not event.get("let_go"):
             continue
         review_id = str(event.get("job"))
-        if review_id not in titles:
-            titles[review_id] = {n: t for n, t in round_findings(task, review_id) if n}
+        if review_id not in lookups:
+            lookups[review_id] = finding_lookup(round_findings(task, review_id))
         finding, reason = event.get("finding"), str(event.get("reason") or "")
         if finding is None:  # logged before sae stored the finding and the reason apart
             finding, reason = let_go_finding(event.get("summary"))
             if finding is None:
-                finding, reason = title_let_go([t for _, t in round_findings(task, review_id)], event.get("summary"))
+                finding, reason = title_let_go([f.title for f in round_findings(task, review_id)], event.get("summary"))
             if finding is None:
                 finding, _, reason = str(event.get("summary") or "").partition(":")
                 finding, reason = finding.strip(), reason.strip()
         finding = str(finding)
-        key = (review_id, finding)
-        if titles[review_id]:  # a numbered review: the finding is its number
-            line = f"- {review_id}: {titles[review_id].get(finding) or f'finding {finding}'} — let go: {reason}"
-        else:  # by title: the review numbers none of its findings
-            line = f"- {review_id}: {finding} — let go: {reason}" if reason else f"- {review_id}: {event.get('summary')}"
-        let_go.add(key)
+        entry = lookups[review_id].get(finding)
+        key = (review_id, finding_label(entry.reference) if entry else finding)
+        title = entry.title if entry else finding
+        line = f"- {review_id}: {title} — let go: {reason}" if reason else f"- {review_id}: {event.get('summary')}"
         if key in lines_of:
             lines[lines_of[key]] = line
         else:
@@ -367,8 +349,8 @@ def let_go_lines(task: Task, events: list[dict]) -> list[str]:
         findings = round_findings(task, review_id)
         if not findings:
             lines.append(f"- {review_id}: every finding (no finding titles in its review file) — accepted: {reason}")
-        lines += [f"- {review_id}: {title} — accepted: {reason}" for number, title in findings
-                  if (review_id, number or title) not in let_go]
+        lines += [f"- {review_id}: {f.title} — accepted: {reason}" for f in findings
+                  if (review_id, finding_label(f.reference)) not in lines_of]
     return lines
 
 

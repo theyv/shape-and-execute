@@ -23,6 +23,12 @@ resolved: []          # finding files of your job's resolves that you fixed or c
      implement: the review file and finding number, why it is wrong, the evidence.
      Delete when it does not apply. -->
 
+## Cause
+<!-- Delete this section unless your prompt asks for `## Cause`. Write one entry per area.
+     If the findings share no cause, write "no shared cause" and why.
+     For a disputed recurring finding, write "no shared cause: disputed".
+     If this fix was registered after the work was done, write "no shared cause: work recorded after the fact". -->
+
 ## Approach proposal
 <!-- Only when a different approach would stop the same kind of finding from coming back.
      The approach in a few sentences, and why. Delete when it does not apply. -->

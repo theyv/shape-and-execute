@@ -42,6 +42,7 @@ from .config import (
     task_difficulty,
 )
 from .gitutil import find_root, git_user
+from .fix_answers import fix_answers_record
 from .fix_loop import register_job_drop
 from .graph import is_dropped, last_round, requires_changes, run_check
 from .launch import register_job_park
@@ -221,6 +222,11 @@ def cmd_job_add(args) -> int:
                                  f"--reason \"<why>\"")
             if target["merged"]:
                 fail(EXIT_USAGE, f"{args.fix_of} is already merged; add a normal job instead.")
+            answers, error = fix_answers_record(task, args.fix_of, args.findings)
+            if error:
+                fail(EXIT_USAGE, error)
+        elif args.findings is not None:
+            fail(EXIT_USAGE, "--findings goes with --fix-of: it selects findings of the review round a fix answers.")
         if args.kind == "planning" and args.difficulty and args.difficulty not in TASK_DIFFICULTIES:
             fail(EXIT_USAGE, f"Planning takes --difficulty {' or '.join(TASK_DIFFICULTIES)}, not {args.difficulty}.")
         require_reason(task, args.reason)
@@ -228,6 +234,8 @@ def cmd_job_add(args) -> int:
         difficulty = args.difficulty or (task_difficulty(task.settings) if args.kind == "planning" else "normal")
         args.difficulty = difficulty
         job = new_job(args.kind, needs, difficulty, review=args.review, final=args.final, fix_of=args.fix_of)
+        if args.fix_of:
+            job["answers"] = answers
         task.jobs[job_id] = job
         notes = []
         fixed = task.jobs.get(args.fix_of) if args.fix_of else None
@@ -245,7 +253,8 @@ def cmd_job_add(args) -> int:
             text = template(name).replace("<JOB-ID>", job_id).replace("<TOPIC-ID>", job_id)
             write_atomic(path, text)
         task.event("job.added", job=job_id, kind=args.kind, needs=needs, difficulty=args.difficulty,
-                   review=args.review, final=args.final, fix_of=args.fix_of, reason=args.reason)
+                   review=args.review, final=args.final, fix_of=args.fix_of, reason=args.reason,
+                   **({"answers": answers} if args.fix_of else {}))
         emit(args, "\n".join([f"Added {job_id} ({args.kind}, {args.difficulty}). Job file:", f"  {path}"] + notes),
              {"job": job_id, "file": str(path), "notes": notes})
     return EXIT_OK
@@ -432,10 +441,12 @@ def register_job(sub, command):
                 "merged, for writers) first. --review: review this job (selected-jobs). --final: the final validation.\n"
                 "--fix-of <ID>: an implementation job that fixes a writer job in its workspace (after its job review),\n"
                 "or answers a changes-required integration review round (an ordinary writer; when the round's fix\n"
-                "jobs are merged, sae adds the next round). --reason: required during execution.",
+                "jobs are merged, sae adds the next round). --findings 1,3: a split round; the fix answers only\n"
+                "these findings of the round (default: every finding not let go). --reason: required during execution.",
                 ["job add claims-status STATUS-API --kind implementation --needs STATUS-CONTRACT --difficulty hard --review",
                  'job add claims-status STATUS-API-FIX-1 --kind implementation --fix-of STATUS-API --reason "REVIEW-STATUS-API: changes required"',
-                 'job add claims-status INTEGRATION-FIX-1 --kind implementation --fix-of REVIEW-INTEGRATION --reason "finding 1"'],
+                 'job add claims-status INTEGRATION-FIX-1 --kind implementation --fix-of REVIEW-INTEGRATION --findings 1 '
+                 '--reason "finding 1"'],
                 [0, 1], cmd_job_add)
     p.add_argument("task")
     p.add_argument("id")
@@ -447,6 +458,7 @@ def register_job(sub, command):
     p.add_argument("--final", action="store_true")
     p.add_argument("--fix-of", metavar="ID", help="the writer job this fix repairs (it works on that job's branch), "
                                                "or the integration review round whose findings it answers")
+    p.add_argument("--findings", metavar="N,M", help="with --fix-of: the findings of the answered round this fix answers")
     p.add_argument("--reason")
     p = command(job_sub, "edit", "Change a pending job or a running writer job's review flag.",
                 "Running writers accept only --review or --no-review, until collection. --reason: required during execution.",
