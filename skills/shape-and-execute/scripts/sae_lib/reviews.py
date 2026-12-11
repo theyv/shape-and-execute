@@ -1,10 +1,9 @@
-"""Verify re-run, collect, review rounds, planned reviews, review marks, merges and finish gates."""
+"""Collect, review rounds, planned reviews, review marks, merges and finish gates."""
 
 from __future__ import annotations
 
 import contextlib
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -24,9 +23,8 @@ from .common import (
     in_scope,
     iso,
     read_text,
-    write_atomic,
 )
-from .config import cfg, load_config, max_review_rounds, max_verify_failures
+from .config import load_config, max_review_rounds, max_verify_failures
 from .findings import close_resolved, resolution_notes
 from .fix_answers import missing_cause, proposal_judged_by
 from .fix_loop import EXECUTE_MD, accept_line, changes_required_lines, close_anyway_command, fix_job_command
@@ -52,6 +50,16 @@ from .review_findings import recurring_findings, recurrence_lines
 from .routing import override_key, resolve_model
 from .session_tokens import record_session_snapshot
 from .tasks import Task, as_list, job_meta, open_task, parked_reason, result_file
+from .verification import (
+    finish_verify,
+    reusable_commit,
+    run_verify,
+    start_verify,
+    verify_commands,
+    verify_guard,
+    verify_log_path,
+    worktree_snapshot,
+)
 from .workspaces import (
     job_branch,
     remove_worktree,
@@ -60,25 +68,6 @@ from .workspaces import (
     workspace_of,
     workspace_owner,
 )
-
-
-def run_verify(task: Task, job_id: str, workdir: Path, config: dict) -> tuple[bool, str | None, int | None]:
-    commands = [str(c) for c in as_list(job_meta(task, job_id).get("verify"))]
-    if not commands:
-        return True, None, None
-    timeout = cfg(config, "verify.timeout_s")
-    log = []
-    for command in commands:
-        try:
-            proc = subprocess.run(command, shell=True, cwd=str(workdir), capture_output=True, text=True, timeout=timeout)
-            code, output = proc.returncode, proc.stdout + proc.stderr
-        except subprocess.TimeoutExpired as exc:
-            code, output = 124, f"timeout after {timeout} s\n{exc.stdout or ''}{exc.stderr or ''}"
-        log.append(f"$ {command}\nexit {code}\n{output}")
-        if code != 0:
-            write_atomic(task.dir / "jobs" / f"{job_id}.verify.log", f"# verify {iso()} in {workdir}\n\n" + "\n".join(log))
-            return False, command, code
-    return True, None, None
 
 
 MARK_REVIEW = "review"
@@ -558,7 +547,7 @@ def finish_readiness(task: Task) -> dict:
 def cmd_collect(args) -> int:
     root, _ = find_root()
     config = load_config(required=False)
-    with open_task(root, args.task) as task:
+    with contextlib.ExitStack() as locks, open_task(root, args.task) as task:
         job_id = args.id
         job = task.job(job_id)
         if job["status"] != "running":
@@ -577,6 +566,9 @@ def cmd_collect(args) -> int:
         refused = missing_cause(task, job_id, status, body)
         if refused:  # [CAUSE-REQUIRED]: before any change, so the fix stays running and unmerged
             fail(EXIT_GATE, refused)
+        guard_fd = None
+        if status == "done" and not job.get("stale") and job["kind"] in WRITER_KINDS + ("validation",):
+            guard_fd = locks.enter_context(verify_guard(task, job_id))
         disputed = disputed_findings(body)
         attempt = job["attempts"][-1] if job["attempts"] else {}
         attempt.update({"ended": iso()})
@@ -617,8 +609,8 @@ def cmd_collect(args) -> int:
             after = last_round(task, "integration")
             out.append(f"{job_id} is pending again: its result does not count ({reason}). Run it again"
                        + (f" after {after}." if after else "."))
-        elif status == "done" and job["kind"] in WRITER_KINDS + ("validation",):
-            code = collect_checked_job(task, job_id, meta, config, out)
+        elif guard_fd is not None:
+            code = collect_checked_job(task, job_id, meta, config, out, args.reverify, guard_fd)
         elif status == "done":
             job["status"] = "done"
             if job["kind"] == "review":
@@ -642,8 +634,9 @@ def cmd_collect(args) -> int:
     return code
 
 
-def collect_checked_job(task: Task, job_id: str, meta: dict, config: dict | None, out: list[str]) -> int:
-    """done writer or validation job: commits, verify re-run, scope audit, then review or merge."""
+def collect_checked_job(task: Task, job_id: str, meta: dict, config: dict | None, out: list[str],
+                        reverify: bool, guard_fd: int) -> int:
+    """Check commits, verification and scope before review or merge."""
     job = task.jobs[job_id]
     workdir, _ = workspace_of(task, job_id, config)
     writer = job["kind"] in WRITER_KINDS
@@ -656,13 +649,24 @@ def collect_checked_job(task: Task, job_id: str, meta: dict, config: dict | None
         if meta.get("changes") == "made" and not new_commits:
             fail(EXIT_USAGE, f"{job_id} reports changes but made no commit since dispatch. Resume the worker:\n"
                              f"  sae dispatch {task.id} {job_id} --resume --reason \"commit your work\"")
-    if as_list(job_meta(task, job_id).get("verify")):
-        ok, command, exit_code = run_verify(task, job_id, workdir, config if config is not None else load_config())
-        if not ok:
+    commands = verify_commands(task, job_id)
+    if commands:
+        commit = None if reverify else reusable_commit(task, job_id, workdir, commands)
+        if commit:
+            task.event("job.verify_skipped", job=job_id, commit=commit, commands=commands)
+            out.append(f"{job_id}: verify passed at {commit}. Skipped re-run.")
+            command, exit_code = None, 0
+        else:
+            verify_config = config if config is not None else load_config()
+            record = start_verify(task, job_id, workdir, commands)
+            outcome = run_verify(commands, workdir, verify_config, guard_fd)
+            finish_verify(task, job_id, workdir, record, worktree_snapshot(task, workdir), outcome)
+            command, exit_code, _ = outcome
+        if exit_code:
             count = 1 + sum(1 for e in task.events() if e["type"] == "job.verify_failed" and e.get("job") == job_id)
             task.event("job.verify_failed", job=job_id, command=command, exit_code=exit_code, count=count)
             limit = max_verify_failures(task.settings)
-            log = task.dir / "jobs" / f"{job_id}.verify.log"
+            log = verify_log_path(task, job_id)
             if count >= limit:
                 job["status"] = "failed"
                 job["summary"] = f"verify failed {count} times (limit {limit}): {command}"
@@ -787,7 +791,8 @@ def cmd_merge(args) -> int:
 
 def register_collect(sub, command):
     """Add the `collect` command to the parser."""
-    p = command(sub, "collect", "Read a job's result file, re-run verify, then merge or add its review.",
+    p = command(sub, "collect", "Read a job's result, check verification, then merge or add its review.",
+                "Reuse a passing verify record for the current clean commit. --reverify forces a run.\n"
                 "Add --tokens, --duration-s and --agent-ref when your harness reports them. A job run through the\n"
                 "printed COMMAND (any job in the other harness) records its tokens itself: add no --tokens. Then sae\n"
                 "deletes the output the COMMAND kept. Exit 5: resume the same worker with --reason\n"
@@ -800,6 +805,7 @@ def register_collect(sub, command):
     p.add_argument("--tokens", type=int)
     p.add_argument("--duration-s", type=int)
     p.add_argument("--agent-ref")
+    p.add_argument("--reverify", action="store_true", help="run verify even when a passing record matches")
 
 
 def register_merge(sub, command):

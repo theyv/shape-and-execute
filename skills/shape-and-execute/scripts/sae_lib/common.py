@@ -30,7 +30,7 @@ Exit codes:
   2  user config missing or invalid: offer setup mode
   3  gate refused: lint errors, approval or review missing
   4  git problem: dirty tree, merge conflict, worktree or setup failure
-  5  re-run verify failed: resume the same worker"""
+  5  verify failed (collect: resume the same worker)"""
 # The vocabulary of the skill. These are not configuration values: the skill's prose uses
 # the same words, so changing one here means changing the skill.
 PHASES = ("shaping", "planning", "executing", "done", "abandoned")

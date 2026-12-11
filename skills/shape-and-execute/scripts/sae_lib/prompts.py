@@ -347,6 +347,7 @@ def build_prompt(task: Task, job_id: str, workdir: Path, branch: str | None, mod
             else:
                 lines.append("No git: change files directly; never delete a file that existed before the task "
                              "unless the spec asks for it.")
+        lines.append(f"Run declared verify commands with: {sae_prefix()} verify {task.id} {job_id}")
         result_template = "job-result.md"
     elif kind in ("research", "planning"):
         lines += [

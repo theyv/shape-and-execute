@@ -41,16 +41,23 @@ conflict is a decision: escalate it.
 
 Done means validated, not just edited.
 
-1. Run the relevant validation from the repo profile and your job file, including every
-   `verify` command.
+1. Run relevant checks from the repo profile and job file that are outside the declared
+   `verify` commands.
 2. Check that the requirements in `covers` are really met, not only that tests pass.
 3. Check for regressions in nearby existing behavior.
 4. Fix failures that are inside your authority while each attempt still teaches you
    something. When attempts stop giving new information, or reveal a wider problem, stop and
    report.
 
-Never report `done` with a known failure. `sae` re-runs your `verify` commands; a mismatch
-sends the job back to you.
+Run the declared `verify` commands only through the printed `sae verify` command, after
+committing and as the last check before reporting `done`. Never rerun them by hand or run two
+full suites at once. Validation jobs follow the same rule. Report `done` only when checks pass.
+
+### Adding tests
+
+Follow project test rules first. Add a test only for spec behavior or a defect that can affect
+normal use under the Project Stakes. Write one test per defect class, preferably a case in an
+existing test. Findings graded `[beyond Project Stakes]` get no test.
 
 ## Escalate (status `parked`)
 

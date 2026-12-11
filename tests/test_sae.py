@@ -20,7 +20,7 @@ class HelpTests(SaeTestCase):
     def test_every_command_has_help_with_exit_codes(self):
         sb = self.sandbox()
         commands = ["new", "status", "set", "approve", "check", "start", "finish", "abandon", "view", "next",
-                    "dispatch", "collect", "merge", "log", "doctor"]
+                    "dispatch", "verify", "collect", "merge", "log", "doctor"]
         nested = [("job", "add"), ("job", "edit"), ("job", "remove"), ("decision", "new"), ("finding", "new"),
                   ("finding", "close"), ("setup", "show"), ("setup", "save"), ("setup", "snippets")]
         for args in [[c] for c in commands] + [list(n) for n in nested]:
@@ -28,7 +28,7 @@ class HelpTests(SaeTestCase):
             self.assertIn("Exit codes:", out, args)
             self.assertIn("Examples:", out, args)
         top = sb.sae("--help").stdout
-        self.assertIn("5  re-run verify failed", top)
+        self.assertIn("5  verify failed", top)
 
     def test_usage_error_is_exit_1(self):
         sb = self.sandbox()
@@ -216,6 +216,7 @@ class ExecutionTests(SaeTestCase):
         self.assertTrue(str(ws_a).startswith(str(sb.worktrees)))
         self.assertIn(f"Branch: job/{task}/A", data["prompt"])
         self.assertIn("Commit trailers: Task:", data["prompt"])
+        self.assertIn(f" verify {task} A", data["prompt"])
         self.assertNotIn("brief.md", data["prompt"])  # no brief: line omitted
         (ws_a / "a").mkdir()
         sb.work(ws_a, "a/x.txt", "a\n", "A: add a")
@@ -241,9 +242,11 @@ class ExecutionTests(SaeTestCase):
         self.assertTrue((sb.task_dir(task) / "jobs" / "B.verify.log").exists())
         resumed = sb.json("dispatch", "wt-flow", "B", "--resume", "--reason", "verify-failed")
         self.assertIn("B.verify.log", resumed["prompt"])
+        self.assertIn(f" verify {task} B", resumed["prompt"])
         sb.work(ws_b, "b.txt", "good\n", "B: fix")
         sb.result(task, "jobs/B.result.md", status="done", summary="did B", validation="pass", changes="made")
-        sb.sae("collect", "wt-flow", "B")
+        sb.sae("verify", "wt-flow", "B", cwd=ws_b)
+        self.assertIn("Skipped re-run", sb.sae("collect", "wt-flow", "B").stdout)
         self.assertTrue(sb.state(task)["jobs"]["B"]["merged"])
         # C and the final validation; the integration review comes before the final job
         ws_c = dispatch_workspace(sb, task, "C")
@@ -259,6 +262,7 @@ class ExecutionTests(SaeTestCase):
         sb.sae("collect", "wt-flow", "REVIEW-INTEGRATION")
         fin = sb.json("dispatch", "wt-flow", "FINAL")
         self.assertIn("read-only", fin["prompt"])
+        self.assertIn(f" verify {task} FINAL", fin["prompt"])
         sb.result(task, "jobs/FINAL.result.md", status="done", summary="all requirements met", validation="pass",
                   changes="none")
         sb.sae("collect", "wt-flow", "FINAL")
@@ -296,8 +300,10 @@ class ExecutionTests(SaeTestCase):
         self.assertIn("INTEGRATE-RIGHT", proc.stdout)
         wt = sb.task_worktree(task)
         self.assertEqual(sb.git("status", "--porcelain", "--untracked-files=no", cwd=wt), "")  # merge aborted
+        sb.job_file(task, "INTEGRATE-RIGHT", verify=["grep -q 'left and right' app.txt"])
         data = sb.json("dispatch", "conflict", "INTEGRATE-RIGHT")
         self.assertIn("integration-worker.md", data["prompt"])
+        self.assertIn(f" verify {task} INTEGRATE-RIGHT", data["prompt"])
         ws_i = Path(data["workspace"])
         self.assertIn("<<<<<<<", (ws_i / "app.txt").read_text())
         (ws_i / "app.txt").write_text("left and right\n")
@@ -305,7 +311,8 @@ class ExecutionTests(SaeTestCase):
         sb.git("commit", "-q", "--no-edit", cwd=ws_i)
         sb.result(task, "jobs/INTEGRATE-RIGHT.result.md", status="done", summary="merged", validation="pass",
                   changes="made")
-        sb.sae("collect", "conflict", "INTEGRATE-RIGHT")
+        sb.sae("verify", "conflict", "INTEGRATE-RIGHT", cwd=ws_i)
+        self.assertIn("Skipped re-run", sb.sae("collect", "conflict", "INTEGRATE-RIGHT").stdout)
         jobs = sb.state(task)["jobs"]
         self.assertTrue(jobs["RIGHT"]["merged"] and jobs["INTEGRATE-RIGHT"]["merged"])
         self.assertEqual((wt / "app.txt").read_text(), "left and right\n")
