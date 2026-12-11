@@ -1,6 +1,6 @@
 """Project Stakes: where they are read from, the block of every dispatch prompt, the profile writer.
 
-[STAKES-LOOKUP], [STAKES-POINTER], [AMEND-1], [AMEND-2]. One profile for every reader and writer:
+[STAKES-LOOKUP], [STAKES-POINTER], [STAKES-MISSING-LINE], [AMEND-1], [AMEND-2]. One profile for every reader and writer:
 `.tasks/repo/profile.md` of the main worktree, also while a task runs in its task worktree.
 Reading happens at dispatch and status time, so a viewer edit reaches the next dispatch.
 `sae` never writes AGENTS.md or CLAUDE.md.
@@ -22,10 +22,13 @@ from .markdown import strip_html_comments
 SECTION_TITLE = "Project Stakes"
 INSTRUCTION_FILES = ("AGENTS.md", "CLAUDE.md")  # read after the profile, in this order
 LONG_SECTION_LINES = 15  # a longer section is named in the prompt, not pasted
-# The five labels of the profile template's section; a line with a label and no value is empty.
-LABELS = ("Who uses it and why", "Acceptable breakage", "What matters now", "Don't build", "So build it like")
+# The labels of the profile template's section, in its order; a line with a label and no value is empty.
+LABELS = ("Who uses it and why", "Acceptable breakage", "Backward compatibility", "What matters now", "Don't build",
+          "So build it like")
 _LABEL_ONLY = re.compile(r"^\s*[-*]?\s*(?:" + "|".join(re.escape(l).replace("'", "['’]") for l in LABELS)
                          + r")\s*:\s*$", re.I)
+_LABEL_LINE = {label: re.compile(r"^\s*[-*]?\s*" + re.escape(label).replace("'", "['’]") + r"\s*:", re.I)
+               for label in LABELS}
 _HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 
 
@@ -183,8 +186,9 @@ def status_line(root: Path, found: Stakes | None) -> str:
 ASK_EXAMPLE = """\
 - Who uses it and why: A game for a kid to play in the evenings.
 - Acceptable breakage: Any. We restart and laugh; at worst a high score is lost.
+- Backward compatibility: None. An old save may stop loading after an update; the game must still start.
 - What matters now: Speed. We are still finding out what is fun.
-- Don't build: Save-file versioning or recovery for nearly impossible races.
+- Don't build: Recovery for nearly impossible races.
 - So build it like: A toy."""
 
 
@@ -197,19 +201,61 @@ def ask_text(root: Path) -> str:
         "Project Stakes say how much care this project needs. Every worker builds to that bar and every",
         "reviewer judges the work against it; that is what they are for. You set them once per repository.",
         "They are kept in `.tasks/repo/profile.md`; edit them later in the GUI or in the file.",
-        "Ask the five bullets one by one. For each, show your draft from AGENTS.md or CLAUDE.md and the",
+        "Ask the six bullets one by one. For each, show your draft from AGENTS.md or CLAUDE.md and the",
         "README; where they say nothing, propose your best guess. The owner confirms or corrects.",
         "  1. Who uses it and why?",
         "  2. Acceptable breakage: how much, in one or two sentences?",
-        "  3. What matters now?",
-        "  4. Don't build (optional): what have agents already overbuilt here?",
-        "  5. So build it like: a toy, a tool for friends, a product people pay for, or a bank?",
+        "  3. Backward compatibility (optional): must old saved data, formats and configs keep working",
+        "     after a change? If not, what must still hold? Even \"None\" names it, usually: old data",
+        "     never crashes the tool or blocks normal work.",
+        "  4. What matters now?",
+        "  5. Don't build (optional): what have agents already overbuilt here?",
+        "  6. So build it like: a toy, a tool for friends, a product people pay for, or a bank?",
         "A model answer, for a small game for a kid:",
         *(f"    {line}" for line in ASK_EXAMPLE.split("\n")),
         "The owner may skip this: the profile then gets the \"not set\" line, agents set the bar themselves",
         "from the repository, and the question is not asked again.",
         f"Write the answer to {path}, section \"{SECTION_TITLE}\". On a skip, write the profile",
         'template\'s "not set" line there.',
+    ])
+
+
+# What each template line asks, for the missing-line question ([STAKES-MISSING-LINE]).
+LABEL_MEANING = {
+    "Who uses it and why": "who uses the project and what for.",
+    "Acceptable breakage": "how much breakage is fine, in one or two sentences.",
+    "Backward compatibility": "must old saved data, formats and configs keep working after a change? If not, "
+                              "what must still hold?",
+    "What matters now": "what the project needs most at this stage.",
+    "Don't build": "what agents have already overbuilt here.",
+    "So build it like": "a toy, a tool for friends, a product people pay for, or a bank.",
+}
+
+
+def missing_labels(found: Stakes | None) -> list[str]:
+    """The template labels that have no line in a profile section that uses template lines
+    ([STAKES-MISSING-LINE]). A label line with no value counts as present. Empty for stakes from
+    AGENTS.md or CLAUDE.md, for free-form text (no template label line) and for no stakes."""
+    if not found or not found.in_profile:
+        return []
+    lines = (section_text(found.path) or "").split("\n")
+    present = [label for label in LABELS if any(_LABEL_LINE[label].match(line) for line in lines)]
+    return [label for label in LABELS if label not in present] if present else []
+
+
+def missing_text(root: Path, found: Stakes | None) -> str | None:
+    """The question `sae status` prints about template lines the profile lacks, or None."""
+    missing = missing_labels(found)
+    if not missing:
+        return None
+    return "\n".join([
+        f'Question for the owner: Project Stakes lack {"a line" if len(missing) == 1 else "lines"} '
+        f'({SECTION_TITLE} section of {profile_path(root)})',
+        "The section uses the profile template's lines; these are missing:",
+        *(f"  - {label}: {LABEL_MEANING[label]}" for label in missing),
+        "Ask the owner, with your draft from AGENTS.md, CLAUDE.md and the README, and write the answer to",
+        "the profile. If the owner has nothing to add, write the label with no value (for example",
+        f"`- {missing[0]}:`) to skip it; the question is then not asked again.",
     ])
 
 

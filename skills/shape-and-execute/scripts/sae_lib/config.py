@@ -47,6 +47,11 @@ TIERS = ("L1", "L2", "L3", "L4")
 # interaction mode: on in these modes, off in collaborative and interactive.
 ASK_SIGNAL_VALUES = ("on", "off")
 ASK_SIGNAL_MODES = ("full-auto", "auto", "critical-only")
+# Task setting `lane` ([LANE-SETTING]): `fast` or `full`; a missing key reads as full. Entering the
+# fast lane sets these review points; leaving restores the project's defaults ([LANE-REVIEW-POINTS]).
+LANES = ("fast", "full")
+FAST_REVIEW_POINTS = ("integration",)
+FAST_MODE_FILE = "references/modes/fast.md"
 # Planning and review are never mechanical or easy work: their tables have only normal and hard.
 PHASE_DIFFICULTIES = {"research": DIFFICULTIES, "planning": TASK_DIFFICULTIES,
                       "execution": DIFFICULTIES, "review": TASK_DIFFICULTIES}
@@ -623,8 +628,9 @@ def project_errors(config: dict, path: str, entry) -> list[str]:
     return errors
 
 
-def new_task_settings(config: dict, root: Path | None = None) -> dict:
-    """The settings.json of a new task: config defaults, then the project's defaults."""
+def new_task_settings(config: dict, root: Path | None = None, fast: bool = False) -> dict:
+    """The settings.json of a new task: config defaults, then the project's defaults. `fast`: the
+    fast lane, with its review points instead of the defaults ([LANE-REVIEW-POINTS])."""
     if root is None:
         from .gitutil import find_root
         root = find_root()[0]
@@ -634,10 +640,13 @@ def new_task_settings(config: dict, root: Path | None = None) -> dict:
                 "review": dict(cfg({"defaults": defaults}, "defaults.review")),
                 "fix_provider": fix_provider(defaults),
                 "max_verify_failures": defaults.get("max_verify_failures", DEFAULT_MAX_VERIFY_FAILURES),
-                "max_review_rounds": defaults.get("max_review_rounds", DEFAULT_MAX_REVIEW_ROUNDS)}
+                "max_review_rounds": defaults.get("max_review_rounds", DEFAULT_MAX_REVIEW_ROUNDS),
+                "lane": "fast" if fast else "full"}
     errors = settings_errors(settings)
     if errors:
         fail(EXIT_CONFIG, f"config.defaults: {'; '.join(errors)}.\n{CONFIG_HINT}")
+    if fast:  # after the check: the defaults are validated as the user wrote them
+        settings["review"]["points"] = list(FAST_REVIEW_POINTS)
     return settings
 
 
@@ -690,6 +699,8 @@ def settings_errors(s) -> list[str]:
         errors.append(f"task_difficulty must be one of {', '.join(TASK_DIFFICULTIES)}")
     if "ask_signal" in s and s["ask_signal"] not in ASK_SIGNAL_VALUES:
         errors.append("ask_signal must be on or off (leave it out to follow the interaction mode)")
+    if "lane" in s and s["lane"] not in LANES:
+        errors.append(f"lane must be one of {', '.join(LANES)} (leave it out for full)")
     routing = s.get("routing")
     if routing is not None:
         if not isinstance(routing, dict):
@@ -795,6 +806,47 @@ def task_difficulty(settings: dict) -> str:
     return settings.get("task_difficulty") or "normal"
 
 
+def lane_of(settings: dict) -> str:
+    """The task's lane ([LANE-SETTING]): `fast` or `full`; a settings.json without the key is full."""
+    return settings.get("lane") or "full"
+
+
+def fast_lane_entry_message(task_id: str, points) -> str:
+    """The entry message for the owner when a task enters the fast lane ([FAST-ENTRY], AMEND-1):
+    `sae new --fast` and `sae set <task> lane=fast` print it, the orchestrator relays it as prose.
+    The skipped and kept reviews come from the task's review points, which the fast-lane preset
+    (FAST_REVIEW_POINTS) sets, so the text follows the preset when it changes."""
+    reviews = (("the spec review", ("spec",)), ("the plan review", ("plan",)),
+               ("job reviews", ("selected-jobs", "all-jobs")),
+               ("the integration review of the whole change", ("integration",)))
+    kept = [name for name, keys in reviews if any(k in points for k in keys)]
+    skipped = [name for name, keys in reviews if name not in kept]
+    after_ok = ("the plan review; execution follows once the review is settled and the plan is approved."
+                if "plan" in points else "execution. The owner can ask for a review before the start.")
+    skips = ["a separate planner", *skipped, "separate approvals of spec and plan"]
+    keeps = ["a spec with requirements", "a fresh worker for each job", *kept, "the decision trail in the task files"]
+    return ("ENTRY MESSAGE FOR THE OWNER (relay it as prose, in the conversation language): "
+            "the fast lane is on. It is a short path for a small task: one conversation, a short spec, "
+            "jobs written inline, one stop, then execution. "
+            f"It skips {', '.join(skips)}. It keeps {', '.join(keeps)}. "
+            "One stop: a plain-words summary of the requirements and the jobs; the owner's ok starts "
+            f"{after_ok} "
+            "If something bigger shows up, the agent stops and proposes the full flow. The owner can switch "
+            f"lanes until the plan is approved (sae set {task_id} lane=full).")
+
+
+def mode_file(settings: dict, full_flow_mode: str) -> str:
+    """The mode file that a next-step hint names for a task in shaping or planning: the fast lane
+    has its own ([FAST-HINTS]); the full flow has one per phase (`shape`, `plan`)."""
+    return FAST_MODE_FILE if lane_of(settings) == "fast" else f"references/modes/{full_flow_mode}.md"
+
+
+def default_review_points(config: dict, root: Path) -> list[str]:
+    """The review points a new full-flow task of this repository gets: what leaving the fast lane
+    restores ([LANE-REVIEW-POINTS])."""
+    return list(new_task_settings(config, root)["review"]["points"])
+
+
 def ask_signal(settings: dict) -> dict:
     """The effective ask signal ([ASK-SETTING]): `{"on": bool, "set": "on" | "off" | None,
     "text": "on" | "off" | "on (mode default)" | "off (mode default)"}`. `set` is the task's own
@@ -849,6 +901,7 @@ def flatten_settings(s: dict) -> dict:
 def settings_diff(old: dict, new: dict) -> dict:
     # an old level name in `old` (settings_seen of an older sae) is not a change
     a, b = flatten_settings(upgrade_level_names(copy.deepcopy(old or {}))), flatten_settings(new)
+    a["lane"], b["lane"] = lane_of(old or {}), lane_of(new)  # not in flatten_settings: the next-step card lists its keys
     return {key: [a.get(key), b.get(key)] for key in sorted(set(a) | set(b)) if a.get(key) != b.get(key)}
 
 
@@ -870,9 +923,10 @@ def settings_card(s: dict, harness: str | None = None, title: str = "Settings") 
     a fixed column."""
     levels = s["levels"]
     points = s["review"]["points"]
-    rows = [("interaction", s["interaction"]), ("research", levels["research"]),
-            ("planning", levels["planning"]), ("execution", levels["execution"]),
-            ("review points", ", ".join(points) or "off")]
+    rows = [("lane", "fast")] if lane_of(s) == "fast" else []  # shown only for the fast lane ([LANE-SETTING])
+    rows += [("interaction", s["interaction"]), ("research", levels["research"]),
+             ("planning", levels["planning"]), ("execution", levels["execution"]),
+             ("review points", ", ".join(points) or "off")]
     if points:
         rows.append(("review", f"{levels['review']} · {provider_text(s['review']['provider'], harness)}"))
     provider = fix_provider(s)

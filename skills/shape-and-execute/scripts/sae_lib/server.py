@@ -510,7 +510,7 @@ def stakes_data(root: Path) -> dict:
     them (only from the profile, or when no source has any). `base` is the revision of the profile's
     own section as stored (`stakes.section_revision`, "" when missing); a save sends it back so that it
     never overwrites a change made in the meantime, even one that leaves the shown text as it was.
-    `draft` fills the edit box: the section, or the five empty labels. `draft` and `base` come from one
+    `draft` fills the edit box: the section, or the six empty labels of `stakes.LABELS`. `draft` and `base` come from one
     read of the profile (`stakes.section_and_revision`)."""
     from .gitutil import main_worktree
     from .stakes import LABELS, SECTION_TITLE, find_stakes, profile_path, section_and_revision

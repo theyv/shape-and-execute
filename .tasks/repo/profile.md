@@ -9,8 +9,9 @@ adr_folder: docs/adr
 ## Project Stakes
 - Who uses it and why: The owner, daily, to build real projects and this skill itself. It is public and installable, so the first outside users may come any time.
 - Acceptable breakage: Rough edges in the viewer, wording or setup are fine and get fixed as found. A bug that loses the user's work, task state or uncommitted files is not.
+- Backward compatibility: None for old configs and task records (no users yet): no migrations, no legacy paths. An old record may be ignored, but it must never crash sae or block a task.
 - What matters now: A lean, reliable core loop (shape, plan, execute) and sharp prompts: every line earns its place, whatever the length.
-- Don't build: Backward compatibility or migrations for old configs and task records (no users yet), team features, deep Windows support. Small, quick Windows fixes are fine.
+- Don't build: Team features, deep Windows support. Small, quick Windows fixes are fine.
 - So build it like: A solid personal tool getting ready for its first public users.
 
 ## Validation commands

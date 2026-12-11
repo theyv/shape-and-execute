@@ -177,7 +177,8 @@ function phaseCard(t,which,rows){var info=t.state.task,ph=info.phase,js=JS(t),sh
    steps=stepsOf(t,sh?"shape":"plan"),planner=sh?null:jf(t,j=>j.kind==="planning")[0],ids=rows.filter(r=>!r.planned).map(r=>r.id).concat(planner?[planner]:[]),
    ps=phaseRow(t,sh?"shape":"plan"),sum=ps&&ps.tokens!=null?ps.tokens:null,
    tk=sum!=null?[sum&&tkT(sum),spent(t,ids).split(" · ").filter(x=>!/ tk$/.test(x))[0]].filter(Boolean).join(" · "):spent(t,ids),c={id:sh?PC.shape:PC.plan,title:sh?"Shape":"Plan",kind:"phase",cls:["phase"],kc:sh?"var(--ph-s)":"var(--ph-p)",st:st,rows:rows,tk:tk,job:planner||null};
-  if(sh){var S0=k=>{var s=steps.find(x=>x.key===k);return s?s.state==="done"?"✓":"–":ok?"✓":"–"};c.sub="intake "+S0("intake")+" · spec "+S0("spec")}
+  var fast=((t.settings||{}).lane)==="fast"; // [VIEWER-FAST-MARK]: only the fast lane shows a mark
+  if(sh){var S0=k=>{var s=steps.find(x=>x.key===k);return s?s.state==="done"?"✓":"–":ok?"✓":"–"};c.sub="intake "+S0("intake")+" · spec "+S0("spec");if(fast)c.r3="⚡ fast lane"}
   else{c.sub="planner";var pst=steps.find(x=>x.key==="planner");
     if(planner){c.x=modelOf(t,planner);c.xid=planner}else if(t.planned_planner){c.x=modelOf(t,t.planned_planner);c.xid=t.planned_planner}
     else if(pst&&pst.state==="none")c.r3="planned inline"}
@@ -186,6 +187,7 @@ function phaseCard(t,which,rows){var info=t.state.task,ph=info.phase,js=JS(t),sh
   if(!ok&&!cur&&ph!=="abandoned")c.cls.push("nyet");
   c.tip=c.title+" — "+st.text+"\n"+(sh?"From your note to an approved spec.":"The job graph, from the approved spec.")+
    (ap?"\nApproved"+(ap.by?" by "+ap.by:"")+(ap.at?" on "+fmt(ap.at):"")+".":"")+(steps.length?"\nSteps: "+stepLine(steps):"")+
+   (sh&&fast?"\n⚡ Fast lane: spec and plan are approved together; only the integration review is on by default.":"")+
    (sh?"\nIntake and spec: written in the main session.":planner?"\nPlanner: "+planner+(spent(t,[planner])?" · "+spent(t,[planner]):""):c.xid?"\nPlanner: "+c.xid+", planned; click its model to change it.":c.r3?"\nPlanned inline: no planner job.":"")+
    (sum!=null?"\nTokens: "+num(sum)+" (main session "+num(ps.main_tokens)+" + subagents "+num(ps.subagent_tokens)+").":tk?"\nSubagent tokens: "+tk+" (subagents only; the main session is not counted"+(ps&&ps.main_note?": "+ps.main_note:"")+").":"")+(rows.length?"\nThe rows below are its subagent jobs; click one to open it.":"");
   return c}

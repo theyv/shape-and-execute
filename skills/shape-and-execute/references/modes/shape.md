@@ -20,14 +20,17 @@ Keep the start short and concrete. The deep work comes after research.
    time (in the chat, or in the viewer).
 5. Read the repository instructions (AGENTS.md, CLAUDE.md) and `.tasks/repo/profile.md` if
    they exist. Look at the code area the note names, only enough to ask good questions.
+6. Judge the task by the fast-lane criteria in SKILL.md. When it fits, load [fast.md](fast.md)
+   and propose the fast lane with its proposal message. On the owner's yes, continue in
+   fast.md; otherwise here. Never take it alone.
 
 ## 2. First round
 
 Ask one round in the grill format ([grill.md](../grill.md) — question format and rules). It has:
 
 - 2–4 questions about intent, scope or success that the repository cannot answer;
-- when `sae status` shows that Project Stakes are not set, the question it prints: ask it,
-  write the answer to the path it names, and on a skip the "not set" line.
+- every Project Stakes question that `sae status` prints (stakes not set, or template lines
+  the profile lacks): ask it, and follow what it says for the answer and for a skip.
 - a **depth proposal** in one sentence with its reason:
   - "Grill only" — the area is familiar and the outcome is clear;
   - "Research: <topic>, <topic> at level <research level>" — there is an unknown external API

@@ -1,0 +1,1319 @@
+{
+  "schema": 1,
+  "task": {
+    "id": "2026-12-11-1331--fast-lane-and-backward-compatibility-in",
+    "title": "Fast lane and backward compatibility in Project Stakes",
+    "created": "2026-12-11T13:31:38+01:00",
+    "author": "theyv",
+    "phase": "done",
+    "git": true,
+    "layout": "worktrees",
+    "orchestrator_harness": "claude",
+    "branch": "task/2026-12-11-1331--fast-lane-and-backward-compatibility-in",
+    "base": {
+      "branch": "main",
+      "commit": "c7a3a01"
+    },
+    "home": "~/Documents/fn-local/shape-and-execute",
+    "approvals": {
+      "spec": {
+        "at": "2026-12-11T14:15:52+01:00",
+        "by": "theyv"
+      },
+      "plan": {
+        "at": "2026-12-11T14:36:09+01:00",
+        "by": "theyv"
+      }
+    },
+    "settings_seen": {
+      "schema": 1,
+      "interaction": "auto",
+      "levels": {
+        "research": "balanced",
+        "planning": "balanced",
+        "execution": "balanced",
+        "review": "balanced"
+      },
+      "review": {
+        "points": [
+          "spec",
+          "plan",
+          "selected-jobs",
+          "integration"
+        ],
+        "provider": "codex"
+      },
+      "max_verify_failures": 3,
+      "max_review_rounds": 3
+    },
+    "last_change": "2026-12-11T17:33:32+01:00",
+    "last_card": {
+      "at": "2026-12-11T17:19:16+01:00",
+      "phase": "executing",
+      "jobs": [
+        "REVIEW-INTEGRATION-4"
+      ],
+      "settings": {
+        "interaction": "auto",
+        "levels.research": "balanced",
+        "levels.planning": "balanced",
+        "levels.execution": "balanced",
+        "levels.review": "balanced",
+        "review.points": [
+          "spec",
+          "plan",
+          "selected-jobs",
+          "integration"
+        ],
+        "review.provider": "codex",
+        "max_verify_failures": 3,
+        "max_review_rounds": 3,
+        "task_difficulty": "normal",
+        "ask_signal": "on (mode default)",
+        "routing claude research balanced mechanical": "sonnet · medium",
+        "routing claude research balanced easy": "opus · medium",
+        "routing claude research balanced normal": "sonnet · high",
+        "routing claude research balanced hard": "opus · low",
+        "routing claude planning balanced normal": "opus · high",
+        "routing claude planning balanced hard": "opus · xhigh",
+        "routing claude execution balanced mechanical": "sonnet · high",
+        "routing claude execution balanced easy": "opus · medium",
+        "routing claude execution balanced normal": "opus · medium",
+        "routing claude execution balanced hard": "opus · high",
+        "routing claude review balanced normal": "opus · medium",
+        "routing claude review balanced hard": "opus · high",
+        "tier codex L1": "luna · xhigh",
+        "routing codex research balanced mechanical": "tier L1",
+        "tier codex L2": "sol · low",
+        "routing codex research balanced easy": "tier L2",
+        "tier codex L3": "sol · medium",
+        "routing codex research balanced normal": "tier L3",
+        "tier codex L4": "sol · high",
+        "routing codex research balanced hard": "tier L4",
+        "routing codex planning balanced normal": "tier L4",
+        "routing codex planning balanced hard": "tier L4",
+        "routing codex execution balanced mechanical": "tier L2",
+        "routing codex execution balanced easy": "tier L2",
+        "routing codex execution balanced normal": "tier L3",
+        "routing codex execution balanced hard": "tier L4",
+        "routing codex review balanced normal": "tier L3",
+        "routing codex review balanced hard": "tier L4",
+        "override STAKES-MISSING-LINE": "claude · sonnet · high",
+        "override LANE-CLI": "claude · sonnet · xhigh",
+        "review flag PROMPT-TEXT": "on",
+        "review flag LANE-CLI": "on",
+        "review flag STAKES-MISSING-LINE": "off",
+        "review flag PROMPT-TEXT-FIX-1": "off",
+        "review flag LANE-ENTRY-AND-CRITERIA": "on",
+        "review flag LANE-CLI-FIX-1": "off",
+        "review flag LANE-ENTRY-AND-CRITERIA-FIX-1": "off",
+        "review flag INTEGRATION-FIX-1": "off",
+        "review flag INTEGRATION-FIX-2": "off",
+        "review flag FULL-FLOW-JSON": "off"
+      }
+    },
+    "overrides": {
+      "STAKES-MISSING-LINE": {
+        "harness": "claude",
+        "model": "sonnet",
+        "effort": "high",
+        "at": "2026-12-11T14:27:26+01:00"
+      },
+      "LANE-CLI": {
+        "harness": "claude",
+        "model": "sonnet",
+        "effort": "xhigh",
+        "at": "2026-12-11T14:28:02+01:00"
+      }
+    },
+    "holds": {},
+    "worktree": "~/Library/Caches/shape-and-execute/worktrees/shape-and-execute-3f2d3e60/2026-12-11-1331--fast-lane-and-backward-compatibility-in/task"
+  },
+  "jobs": {
+    "REVIEW-SPEC": {
+      "kind": "review",
+      "needs": [],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "spec",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T13:55:33+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "global",
+          "tier": "L3",
+          "started": "2026-12-11T13:53:27+01:00",
+          "ended": "2026-12-11T13:55:33+01:00",
+          "tokens": 250337,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": null,
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <result> <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium -s read-only -C <workdir> -o <result> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "read-only requested"
+          }
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 1,
+      "summary": "verdict: changes-required",
+      "verdict": "changes-required"
+    },
+    "PLAN": {
+      "kind": "planning",
+      "needs": [],
+      "difficulty": "normal",
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": null,
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T14:33:50+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "claude",
+          "model": "opus",
+          "model_entry": "opus",
+          "effort": "high",
+          "source": "global",
+          "tier": null,
+          "started": "2026-12-11T14:16:17+01:00",
+          "ended": "2026-12-11T14:23:02+01:00",
+          "tokens": 133265,
+          "duration_s": 386,
+          "agent_ref": "a9ae7d516d39c00b5",
+          "reason": null,
+          "head": null
+        },
+        {
+          "n": 2,
+          "harness": "claude",
+          "model": "opus",
+          "model_entry": "opus",
+          "effort": "high",
+          "source": "global",
+          "tier": null,
+          "started": "2026-12-11T14:31:35+01:00",
+          "ended": "2026-12-11T14:33:50+01:00",
+          "tokens": 78255,
+          "duration_s": 116,
+          "agent_ref": "a0015ff473982b2cc",
+          "reason": "plan review: changes required",
+          "head": null
+        }
+      ],
+      "commits": [],
+      "summary": "PROMPT-TEXT (hold after) ∥ LANE-CLI; STAKES-MISSING-LINE after PROMPT-TEXT; FINAL-VALIDATION (--final) after all three"
+    },
+    "PROMPT-TEXT": {
+      "kind": "implementation",
+      "needs": [],
+      "difficulty": "normal",
+      "review": true,
+      "final": false,
+      "fix_of": null,
+      "target": null,
+      "status": "done",
+      "merged": true,
+      "review_rounds": 1,
+      "last_change": "2026-12-11T14:57:23+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "claude",
+          "model": "opus",
+          "model_entry": "opus",
+          "effort": "medium",
+          "source": "global",
+          "tier": null,
+          "started": "2026-12-11T14:37:45+01:00",
+          "ended": "2026-12-11T14:45:54+01:00",
+          "tokens": 127828,
+          "duration_s": 465,
+          "agent_ref": null,
+          "reason": null,
+          "head": "4232cd6df4acf15bbd695a72c54f149079b6bfa1"
+        }
+      ],
+      "commits": [
+        "44d75abad681201d1766a2ead90ff22dfd1cea0c"
+      ],
+      "summary": "fast.md, its SKILL.md and shape.md pointers, the sixth Project Stakes line on every surface and in this repo's profile, README"
+    },
+    "LANE-CLI": {
+      "kind": "implementation",
+      "needs": [],
+      "difficulty": "normal",
+      "review": true,
+      "final": false,
+      "fix_of": null,
+      "target": null,
+      "status": "done",
+      "merged": true,
+      "review_rounds": 1,
+      "last_change": "2026-12-11T15:40:03+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "claude",
+          "model": "sonnet",
+          "model_entry": "sonnet",
+          "effort": "xhigh",
+          "source": "override",
+          "tier": null,
+          "started": "2026-12-11T14:37:46+01:00",
+          "ended": "2026-12-11T15:01:12+01:00",
+          "tokens": 302797,
+          "duration_s": 1367,
+          "agent_ref": null,
+          "reason": null,
+          "head": "4232cd6df4acf15bbd695a72c54f149079b6bfa1"
+        }
+      ],
+      "commits": [
+        "de6dd694d5597b3fd8f19d7febca949ba4eddca8"
+      ],
+      "summary": "The `lane` setting, `sae new --fast`, `sae approve <task> spec plan`, the quiet plan.md check, the one-time dispatch notice and the viewer mark are in, with tests/test_fast_lane.py (41 tests)."
+    },
+    "STAKES-MISSING-LINE": {
+      "kind": "implementation",
+      "needs": [
+        "PROMPT-TEXT"
+      ],
+      "difficulty": "easy",
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": null,
+      "status": "done",
+      "merged": true,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T15:30:59+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "claude",
+          "model": "sonnet",
+          "model_entry": "sonnet",
+          "effort": "high",
+          "source": "override",
+          "tier": null,
+          "started": "2026-12-11T15:16:22+01:00",
+          "ended": "2026-12-11T15:26:54+01:00",
+          "tokens": 76014,
+          "duration_s": 594,
+          "agent_ref": null,
+          "reason": null,
+          "head": "089ce9ee9cb2e16bb1ca9072845b77da8ab4bfd2"
+        }
+      ],
+      "commits": [
+        "03acf1fa2923b09a961e1d9986547dfb4455ea1b"
+      ],
+      "summary": "sae status (with and without a task) asks the owner about template Project Stakes labels a profile section lacks."
+    },
+    "FINAL-VALIDATION": {
+      "kind": "validation",
+      "needs": [
+        "PROMPT-TEXT",
+        "LANE-CLI",
+        "STAKES-MISSING-LINE",
+        "REVIEW-INTEGRATION-3"
+      ],
+      "difficulty": "normal",
+      "review": false,
+      "final": true,
+      "fix_of": null,
+      "target": null,
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T17:28:05+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "claude",
+          "model": "opus",
+          "model_entry": "opus",
+          "effort": "medium",
+          "source": "global",
+          "tier": null,
+          "started": "2026-12-11T16:58:24+01:00",
+          "ended": null,
+          "tokens": null,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": null
+        },
+        {
+          "n": 2,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "global",
+          "tier": "L3",
+          "started": "2026-12-11T17:03:12+01:00",
+          "ended": "2026-12-11T17:14:28+01:00",
+          "tokens": 3690771,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": "owner asked to run the final validation on codex sol; the opus attempt was stopped after 5 minutes",
+          "head": null,
+          "routing_exception": {
+            "requested": {
+              "harness": "claude",
+              "model": "opus",
+              "effort": "medium"
+            },
+            "actual": {
+              "harness": "codex",
+              "model": "gpt-6.2-sol",
+              "effort": "medium"
+            },
+            "reason": "owner asked to run the final validation on codex sol; the opus attempt was stopped after 5 minutes"
+          },
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium --dangerously-bypass-approvals-and-sandbox -C <workdir> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "bypass requested"
+          }
+        },
+        {
+          "n": 3,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "global",
+          "tier": "L3",
+          "started": "2026-12-11T17:22:01+01:00",
+          "ended": "2026-12-11T17:28:05+01:00",
+          "tokens": 3033522,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": "rerun after FULL-FLOW-JSON fixed the failed JSON check; owner asked for codex sol",
+          "head": null,
+          "routing_exception": {
+            "requested": {
+              "harness": "claude",
+              "model": "opus",
+              "effort": "medium"
+            },
+            "actual": {
+              "harness": "codex",
+              "model": "gpt-6.2-sol",
+              "effort": "medium"
+            },
+            "reason": "rerun after FULL-FLOW-JSON fixed the failed JSON check; owner asked for codex sol"
+          },
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium --dangerously-bypass-approvals-and-sandbox -C <workdir> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "bypass requested"
+          }
+        }
+      ],
+      "commits": [],
+      "generated_needs": [
+        "REVIEW-INTEGRATION-3"
+      ],
+      "summary": "The full suite, fast-lane walkthroughs and full-flow JSON baseline comparison passed."
+    },
+    "REVIEW-PLAN": {
+      "kind": "review",
+      "needs": [],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "plan",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T14:31:22+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "global",
+          "tier": "L3",
+          "started": "2026-12-11T14:28:17+01:00",
+          "ended": "2026-12-11T14:31:22+01:00",
+          "tokens": 760422,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": null,
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <result> <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium -s read-only -C <workdir> -o <result> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "read-only requested"
+          }
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 1,
+      "summary": "verdict: changes-required",
+      "verdict": "changes-required"
+    },
+    "REVIEW-PROMPT-TEXT": {
+      "kind": "review",
+      "needs": [
+        "PROMPT-TEXT"
+      ],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "PROMPT-TEXT",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T14:51:11+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "global",
+          "tier": "L3",
+          "started": "2026-12-11T14:48:37+01:00",
+          "ended": "2026-12-11T14:51:11+01:00",
+          "tokens": 600544,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": null,
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <result> <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium -s read-only -C <workdir> -o <result> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "read-only requested"
+          }
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 1,
+      "summary": "verdict: changes-required",
+      "verdict": "changes-required"
+    },
+    "PROMPT-TEXT-FIX-1": {
+      "kind": "implementation",
+      "needs": [],
+      "difficulty": "normal",
+      "review": false,
+      "final": false,
+      "fix_of": "PROMPT-TEXT",
+      "target": null,
+      "status": "done",
+      "merged": true,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T14:57:23+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "claude",
+          "model": "opus",
+          "model_entry": "opus",
+          "effort": "medium",
+          "source": "global",
+          "tier": null,
+          "started": "2026-12-11T14:51:48+01:00",
+          "ended": "2026-12-11T14:54:22+01:00",
+          "tokens": 55947,
+          "duration_s": 130,
+          "agent_ref": null,
+          "reason": null,
+          "head": "44d75abad681201d1766a2ead90ff22dfd1cea0c"
+        }
+      ],
+      "commits": [
+        "650871a3f8c717850b21a0018529587b5e0506ca"
+      ],
+      "summary": "All five REVIEW-PROMPT-TEXT findings fixed in fast.md, SKILL.md and README.md (commit 650871a)"
+    },
+    "REVIEW-PROMPT-TEXT-2": {
+      "kind": "review",
+      "needs": [
+        "PROMPT-TEXT",
+        "PROMPT-TEXT-FIX-1"
+      ],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "PROMPT-TEXT",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T14:57:22+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "global",
+          "tier": "L3",
+          "started": "2026-12-11T14:55:51+01:00",
+          "ended": "2026-12-11T14:57:22+01:00",
+          "tokens": 301251,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": null,
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <result> <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium -s read-only -C <workdir> -o <result> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "read-only requested"
+          }
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 2,
+      "summary": "verdict: pass",
+      "verdict": "pass"
+    },
+    "REVIEW-LANE-CLI": {
+      "kind": "review",
+      "needs": [
+        "LANE-CLI"
+      ],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "LANE-CLI",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T15:19:29+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "global",
+          "tier": "L3",
+          "started": "2026-12-11T15:16:26+01:00",
+          "ended": "2026-12-11T15:19:29+01:00",
+          "tokens": 697246,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": null,
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <result> <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium -s read-only -C <workdir> -o <result> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "read-only requested"
+          }
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 1,
+      "summary": "verdict: changes-required",
+      "verdict": "changes-required"
+    },
+    "LANE-ENTRY-AND-CRITERIA": {
+      "kind": "implementation",
+      "needs": [
+        "PROMPT-TEXT",
+        "LANE-CLI"
+      ],
+      "difficulty": "normal",
+      "review": true,
+      "final": false,
+      "fix_of": null,
+      "target": null,
+      "status": "done",
+      "merged": true,
+      "review_rounds": 1,
+      "last_change": "2026-12-11T16:08:10+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "claude",
+          "model": "opus",
+          "model_entry": "opus",
+          "effort": "medium",
+          "source": "global",
+          "tier": null,
+          "started": "2026-12-11T15:40:13+01:00",
+          "ended": "2026-12-11T15:59:37+01:00",
+          "tokens": 96070,
+          "duration_s": 1136,
+          "agent_ref": null,
+          "reason": null,
+          "head": "9c52e197b03a6fbe14f9e531b6a22075d78f368b"
+        }
+      ],
+      "commits": [
+        "92613b18a0977097f6836fd93f926d71159621fa"
+      ],
+      "summary": "SKILL.md defines the fast lane and its criteria, shape.md judges by them, fast.md relays an entry message that `sae new --fast` and a switch to `lane=fast` now print, built from the review points."
+    },
+    "LANE-CLI-FIX-1": {
+      "kind": "implementation",
+      "needs": [],
+      "difficulty": "normal",
+      "review": false,
+      "final": false,
+      "fix_of": "LANE-CLI",
+      "target": null,
+      "status": "done",
+      "merged": true,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T15:40:03+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "claude",
+          "model": "opus",
+          "model_entry": "opus",
+          "effort": "medium",
+          "source": "global",
+          "tier": null,
+          "started": "2026-12-11T15:20:21+01:00",
+          "ended": "2026-12-11T15:31:04+01:00",
+          "tokens": 61195,
+          "duration_s": 588,
+          "agent_ref": null,
+          "reason": null,
+          "head": "de6dd694d5597b3fd8f19d7febca949ba4eddca8"
+        }
+      ],
+      "commits": [
+        "68a0996419671520045dd4c5c6795a22bef1e13e"
+      ],
+      "summary": "The first-dispatch notice mentions the integration review only when it is on, and the combined approval logs each gate's own check counts"
+    },
+    "REVIEW-LANE-CLI-2": {
+      "kind": "review",
+      "needs": [
+        "LANE-CLI",
+        "LANE-CLI-FIX-1"
+      ],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "LANE-CLI",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T15:40:02+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "global",
+          "tier": "L3",
+          "started": "2026-12-11T15:38:10+01:00",
+          "ended": "2026-12-11T15:40:02+01:00",
+          "tokens": 325148,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": null,
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <result> <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium -s read-only -C <workdir> -o <result> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "read-only requested"
+          }
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 2,
+      "summary": "verdict: pass-with-notes",
+      "verdict": "pass-with-notes"
+    },
+    "REVIEW-LANE-ENTRY-AND-CRITERIA": {
+      "kind": "review",
+      "needs": [
+        "LANE-ENTRY-AND-CRITERIA"
+      ],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "LANE-ENTRY-AND-CRITERIA",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T16:04:02+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "global",
+          "tier": "L3",
+          "started": "2026-12-11T16:02:03+01:00",
+          "ended": "2026-12-11T16:04:02+01:00",
+          "tokens": 388248,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": null,
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <result> <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium -s read-only -C <workdir> -o <result> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "read-only requested"
+          }
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 1,
+      "summary": "verdict: changes-required",
+      "verdict": "changes-required"
+    },
+    "LANE-ENTRY-AND-CRITERIA-FIX-1": {
+      "kind": "implementation",
+      "needs": [],
+      "difficulty": "normal",
+      "review": false,
+      "final": false,
+      "fix_of": "LANE-ENTRY-AND-CRITERIA",
+      "target": null,
+      "status": "done",
+      "merged": true,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T16:08:10+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "claude",
+          "model": "opus",
+          "model_entry": "opus",
+          "effort": "medium",
+          "source": "global",
+          "tier": null,
+          "started": "2026-12-11T16:04:18+01:00",
+          "ended": "2026-12-11T16:06:11+01:00",
+          "tokens": 46253,
+          "duration_s": 86,
+          "agent_ref": null,
+          "reason": null,
+          "head": "92613b18a0977097f6836fd93f926d71159621fa"
+        }
+      ],
+      "commits": [
+        "9c6253cfe1a0170fd45f4865fcacac6cbfee277e"
+      ],
+      "summary": "The entry message's one-stop sentence now depends on the plan review point; with plan on, the ok starts the plan review, not execution"
+    },
+    "REVIEW-LANE-ENTRY-AND-CRITERIA-2": {
+      "kind": "review",
+      "needs": [
+        "LANE-ENTRY-AND-CRITERIA",
+        "LANE-ENTRY-AND-CRITERIA-FIX-1"
+      ],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "LANE-ENTRY-AND-CRITERIA",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T16:08:09+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "global",
+          "tier": "L3",
+          "started": "2026-12-11T16:07:08+01:00",
+          "ended": "2026-12-11T16:08:09+01:00",
+          "tokens": 172751,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": null,
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <result> <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium -s read-only -C <workdir> -o <result> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "read-only requested"
+          }
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 2,
+      "summary": "verdict: pass",
+      "verdict": "pass",
+      "recurring_findings": []
+    },
+    "REVIEW-INTEGRATION": {
+      "kind": "review",
+      "needs": [
+        "PROMPT-TEXT",
+        "LANE-CLI",
+        "STAKES-MISSING-LINE",
+        "PROMPT-TEXT-FIX-1",
+        "LANE-ENTRY-AND-CRITERIA",
+        "LANE-CLI-FIX-1",
+        "LANE-ENTRY-AND-CRITERIA-FIX-1"
+      ],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "integration",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T16:38:35+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "global",
+          "tier": "L3",
+          "started": "2026-12-11T16:35:20+01:00",
+          "ended": "2026-12-11T16:38:35+01:00",
+          "tokens": 1282965,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": "ec6aecee51d87badf3de8ad04b3c14df14f8a8f0",
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <result> <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium -s read-only -C <workdir> -o <result> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "read-only requested"
+          }
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 1,
+      "limit": null,
+      "since": null,
+      "summary": "verdict: changes-required",
+      "verdict": "changes-required",
+      "recurring_findings": []
+    },
+    "INTEGRATION-FIX-1": {
+      "kind": "implementation",
+      "needs": [],
+      "difficulty": "normal",
+      "review": false,
+      "final": false,
+      "fix_of": "REVIEW-INTEGRATION",
+      "target": null,
+      "status": "done",
+      "merged": true,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T16:44:52+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "claude",
+          "model": "opus",
+          "model_entry": "opus",
+          "effort": "medium",
+          "source": "global",
+          "tier": null,
+          "started": "2026-12-11T16:39:08+01:00",
+          "ended": "2026-12-11T16:43:41+01:00",
+          "tokens": 77403,
+          "duration_s": 254,
+          "agent_ref": null,
+          "reason": null,
+          "head": "ec6aecee51d87badf3de8ad04b3c14df14f8a8f0"
+        }
+      ],
+      "commits": [
+        "b3240b1af68dbeec703638290cd3b2707050feb3"
+      ],
+      "answers": {
+        "round": "REVIEW-INTEGRATION",
+        "selected": null,
+        "findings": [
+          "1",
+          "2",
+          "3"
+        ],
+        "recurring": []
+      },
+      "summary": "sae check lints fast-lane jobs in shaping; lane switch removes undispatched gate reviews; fast.md routes requirement-changing plan-review findings to the revised summary"
+    },
+    "REVIEW-INTEGRATION-2": {
+      "kind": "review",
+      "needs": [
+        "PROMPT-TEXT",
+        "LANE-CLI",
+        "STAKES-MISSING-LINE",
+        "PROMPT-TEXT-FIX-1",
+        "LANE-ENTRY-AND-CRITERIA",
+        "LANE-CLI-FIX-1",
+        "LANE-ENTRY-AND-CRITERIA-FIX-1",
+        "INTEGRATION-FIX-1"
+      ],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "integration",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T16:46:27+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "global",
+          "tier": "L3",
+          "started": "2026-12-11T16:44:55+01:00",
+          "ended": "2026-12-11T16:46:27+01:00",
+          "tokens": 495451,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": "f487c23ec1728a74e788b1a4cdf63079bb785e37",
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <result> <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium -s read-only -C <workdir> -o <result> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "read-only requested"
+          }
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 2,
+      "limit": "findings",
+      "since": "ec6aecee51d87badf3de8ad04b3c14df14f8a8f0",
+      "summary": "verdict: changes-required",
+      "verdict": "changes-required",
+      "recurring_findings": [
+        {
+          "number": "1",
+          "files": [
+            "skills/shape-and-execute/references/modes/fast.md",
+            "skills/shape-and-execute/scripts/sae_lib/graph.py",
+            "skills/shape-and-execute/scripts/sae_lib/planning.py"
+          ],
+          "earlier": [
+            {
+              "round": 1,
+              "number": "1"
+            },
+            {
+              "round": 1,
+              "number": "2"
+            },
+            {
+              "round": 1,
+              "number": "3"
+            }
+          ]
+        },
+        {
+          "number": "2",
+          "files": [
+            "skills/shape-and-execute/references/modes/fast.md",
+            "skills/shape-and-execute/scripts/sae_lib/planning.py",
+            "skills/shape-and-execute/scripts/sae_lib/reviews.py"
+          ],
+          "earlier": [
+            {
+              "round": 1,
+              "number": "1"
+            },
+            {
+              "round": 1,
+              "number": "2"
+            },
+            {
+              "round": 1,
+              "number": "3"
+            }
+          ]
+        }
+      ]
+    },
+    "INTEGRATION-FIX-2": {
+      "kind": "implementation",
+      "needs": [],
+      "difficulty": "normal",
+      "review": false,
+      "final": false,
+      "fix_of": "REVIEW-INTEGRATION-2",
+      "target": null,
+      "status": "done",
+      "merged": true,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T16:57:01+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "claude",
+          "model": "opus",
+          "model_entry": "opus",
+          "effort": "medium",
+          "source": "global",
+          "tier": null,
+          "started": "2026-12-11T16:46:50+01:00",
+          "ended": "2026-12-11T16:56:18+01:00",
+          "tokens": 87578,
+          "duration_s": 542,
+          "agent_ref": null,
+          "reason": null,
+          "head": "f487c23ec1728a74e788b1a4cdf63079bb785e37"
+        }
+      ],
+      "commits": [
+        "6bc51dd50a9f5fa80d5a381d83e7603a7e71340e"
+      ],
+      "answers": {
+        "round": "REVIEW-INTEGRATION-2",
+        "selected": null,
+        "findings": [
+          "1"
+        ],
+        "recurring": [
+          {
+            "number": "1",
+            "files": [
+              "skills/shape-and-execute/references/modes/fast.md",
+              "skills/shape-and-execute/scripts/sae_lib/graph.py",
+              "skills/shape-and-execute/scripts/sae_lib/planning.py"
+            ],
+            "earlier": [
+              {
+                "round": 1,
+                "number": "1"
+              },
+              {
+                "round": 1,
+                "number": "2"
+              },
+              {
+                "round": 1,
+                "number": "3"
+              }
+            ]
+          }
+        ]
+      },
+      "summary": "In shaping, the fast-lane check runs the plan lint whenever the spec lint is clean, also with zero jobs; sae check and due reviews share this one rule in gate_lints"
+    },
+    "REVIEW-INTEGRATION-3": {
+      "kind": "review",
+      "needs": [
+        "PROMPT-TEXT",
+        "LANE-CLI",
+        "STAKES-MISSING-LINE",
+        "PROMPT-TEXT-FIX-1",
+        "LANE-ENTRY-AND-CRITERIA",
+        "LANE-CLI-FIX-1",
+        "LANE-ENTRY-AND-CRITERIA-FIX-1",
+        "INTEGRATION-FIX-1",
+        "INTEGRATION-FIX-2"
+      ],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "integration",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T16:58:21+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "global",
+          "tier": "L3",
+          "started": "2026-12-11T16:57:05+01:00",
+          "ended": "2026-12-11T16:58:21+01:00",
+          "tokens": 317489,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": "0b789efe5603f66cb5835b6b4c24e0bced3502ea",
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <result> <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium -s read-only -C <workdir> -o <result> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "read-only requested"
+          }
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 3,
+      "limit": "findings",
+      "since": "f487c23ec1728a74e788b1a4cdf63079bb785e37",
+      "summary": "verdict: pass",
+      "verdict": "pass",
+      "recurring_findings": []
+    },
+    "FULL-FLOW-JSON": {
+      "kind": "implementation",
+      "needs": [],
+      "difficulty": "easy",
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": null,
+      "status": "done",
+      "merged": true,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T17:19:11+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "claude",
+          "model": "opus",
+          "model_entry": "opus",
+          "effort": "medium",
+          "source": "global",
+          "tier": null,
+          "started": "2026-12-11T17:15:01+01:00",
+          "ended": "2026-12-11T17:17:41+01:00",
+          "tokens": 55360,
+          "duration_s": 143,
+          "agent_ref": null,
+          "reason": null,
+          "head": "0b789efe5603f66cb5835b6b4c24e0bced3502ea"
+        }
+      ],
+      "commits": [
+        "0f37257db1ee1f6d8af40f19f75049830bfe2b84"
+      ],
+      "summary": "Single approvals and an ordinary sae set return their c7a3a01 JSON fields again; gates and removed appear only when they apply."
+    },
+    "REVIEW-INTEGRATION-4": {
+      "kind": "review",
+      "needs": [
+        "PROMPT-TEXT",
+        "LANE-CLI",
+        "STAKES-MISSING-LINE",
+        "PROMPT-TEXT-FIX-1",
+        "LANE-ENTRY-AND-CRITERIA",
+        "LANE-CLI-FIX-1",
+        "LANE-ENTRY-AND-CRITERIA-FIX-1",
+        "INTEGRATION-FIX-1",
+        "INTEGRATION-FIX-2",
+        "FULL-FLOW-JSON"
+      ],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "integration",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T17:20:15+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "global",
+          "tier": "L3",
+          "started": "2026-12-11T17:19:16+01:00",
+          "ended": "2026-12-11T17:20:15+01:00",
+          "tokens": 167522,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": "11bf6ca3fc875ddefcd3709398d336f956aa94e0",
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <result> <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium -s read-only -C <workdir> -o <result> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "read-only requested"
+          }
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 4,
+      "limit": "changes",
+      "since": "0b789efe5603f66cb5835b6b4c24e0bced3502ea",
+      "summary": "verdict: pass",
+      "verdict": "pass",
+      "recurring_findings": []
+    }
+  }
+}

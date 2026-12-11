@@ -44,11 +44,22 @@ It also sets your defaults for new tasks: the interaction mode, from `full-auto`
 `interactive`, and the review points (spec, plan, jobs, integration). Then the agent goes back
 to your note. Pick a task up later, in any session, with `/shape-and-execute continue <task>`.
 
-The first task in a repository also asks for its **Project Stakes**: who uses the project and
-why, how much may break, what matters now, what not to build. They live in
-`.tasks/repo/profile.md`. Every worker builds to them and every reviewer judges the work
+The first task in a repository also asks for its **Project Stakes**, six short lines: who uses
+the project and why, how much may break, how much old saved data and configs must keep working
+(optional), what matters now, what not to build (optional), and what to build it like. They
+live in `.tasks/repo/profile.md`; when a new version of the skill adds a line, `sae status`
+asks about it until you answer. Every worker builds to them and every reviewer judges the work
 against them, so agents neither cut corners you care about nor overbuild what you do not need.
 Skip the question, and agents set the bar themselves from the repository.
+
+For a small change, take the **fast lane**: ask for it (for example "fast lane, please"), or
+accept it when the agent proposes it. The agent writes a short spec and the jobs itself, then
+stops once with a plain-words summary; your "ok" approves both and starts execution. It skips the
+planner, the spec, plan and job reviews, and the extra approvals. It keeps the spec, a fresh
+worker per job, the final review of the whole change and the task record.
+At the stop you can still ask for a review first. When the task turns out bigger, the agent
+proposes the full flow; it never switches lanes alone. In `sae`: `sae new "<title>" --fast`, or
+`sae set <task> lane=fast|full` before the plan is approved.
 
 ## Seven problems it solves
 

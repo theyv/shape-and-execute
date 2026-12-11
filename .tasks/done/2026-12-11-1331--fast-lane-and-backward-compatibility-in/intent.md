@@ -1,6 +1,15 @@
-# Intent: A short "fast lane" mode of shape-and-execute for mini tasks
+# Intent: Fast lane for mini tasks, and backward compatibility in Project Stakes
 
-**Status: direction decided in grilling on 2026-11-03 [human]; not specified yet.**
+This task has two parts [human]:
+- **Part A:** a short "fast lane" mode of shape-and-execute for mini tasks (from the backlog item
+  `.tasks/backlog/tier-1/2026-10-14-2150--fast-lane-mode-for-mini-tasks.md`).
+- **Part B:** the Project Stakes template asks the owner about backward compatibility.
+
+The owner wants the fast lane at last: its absence slows down every small change [human].
+
+# Part A: Fast lane
+
+**Status: direction decided in grilling on 2026-11-03 [human]; specified in this task.**
 
 ## Problem
 For a mini task the full flow costs too much. The owner (2026-10-14): "Add a short fast-lane workflow for small tasks. The existing process is useful, but some steps should be skipped.".
@@ -104,11 +113,88 @@ fast lane out of that batch, to be picked up as the next task [human].
 - [agent] Already fixed since the original run: `sae check` warns about a missing "Riskiest
   assumptions" section only for two or more planned jobs.
 
+## Example: A fix completed before SAE execution (2026-12-11)
+
+A narrow-window CSS fix for the viewer was made and verified directly in the working tree while
+its SAE record was still in shaping. `sae finish` requires the executing phase, so the record was
+closed as `abandoned`. This is an example of the cost, not a separate requirement: with a fast
+lane such a case would not arise. No separate "finish from shaping" command [human, 2026-12-11].
+
+## Decisions from grilling (2026-12-11)
+
+- The fast lane lives in `references/modes/fast.md`. It covers shaping and planning in short form
+  (intake, optional research, short spec, inline jobs, the one stop) and holds the switch
+  messages. Execution follows `execute.md` unchanged. `sae new --fast` is the preset [human].
+- One stop: after the spec and the jobs are written, a plain-words summary plus the question
+  "spec review? plan review?". The owner's "ok" approves spec and plan together and starts
+  execution [human].
+- Spec and plan are approved as one, but the files stay separate (`specs.md` and `jobs/*.md`),
+  because `sae` and the viewer read them. With one or two jobs there is no `plan.md`. The summary
+  at the stop shows the requirements and the job list together [human].
+- `sae approve <task> spec plan` records both gates in one call. It is generic, not only for the
+  fast lane [human].
+- The viewer keeps the Shape and Plan cards; a "⚡ fast lane" mark on the Shape card and in the
+  settings view [human].
+- After the "ok", fast.md runs `sae start` without a second wait; execute.md does not change
+  [human]. The lane cannot change after plan approval (REVIEW-SPEC finding 3) [human].
+- The fast lane is a stored task setting (`lane`). `sae new --fast` sets it. A fresh session sees
+  it and loads `fast.md`. Leaving it (`lane=full`) restores the default review points [human].
+- Review points in the fast lane [human]:
+  - spec review and plan review: off by default. At the one stop, one question "a review before
+    the start?"; "yes" runs only the plan review, which sees spec and jobs together;
+  - job reviews: off by default;
+  - integration review: on by default.
+- When the first job starts, the agent says once that job reviews are off in the fast lane and
+  that the owner can ask to turn them on [human].
+
+# Part B: Backward compatibility in Project Stakes
+
+## Problem
+In another of the owner's repositories (2026-12-11), one merge job needed six review rounds and
+five fix jobs. The main multiplier was compatibility with old saved records: every path (original
+record, supplement, nested supplement, the "fix" path, a resumed run) had a new and an old
+variant. The orchestrator said afterwards: "the biggest multiplier is compatibility with old saved
+records". The owner answered that this belongs in Project Stakes: the project is not in
+production, it must move fast, and backward compatibility is not wanted there [human].
+
+The owner then narrowed it: old data may be ignored or handled worse, but it must never crash a
+run or stop a run, a review or the bot from starting [human]. The orchestrator wrote that rule
+into that repository's Project Stakes by hand ("Acceptable breakage" and "Don't build").
+
+The skill's Project Stakes template and the stakes question never ask about this. Agents default
+to building compatibility and reviewers flag every old-record case as a finding, so the cost shows
+up only after several review rounds.
+
+## Goal
+The owner states once per repository how much backward compatibility the project needs. Workers,
+planners and reviewers follow it.
+
+### Success means
+- A new repository's stakes question asks about old saved data and old formats.
+- With "no backward compatibility" set, a reviewer puts a finding that only affects data saved
+  before the change into Notes as `[beyond Project Stakes]`, unless that data crashes or blocks
+  normal use.
+- A worker does not add legacy paths or migrations when the stakes say not to.
+
+## Constraints
+- The exception stays: old data must never crash the tool or block normal work [human].
+- Keep the stakes short. "Every line earns its place" (this repository's Project Stakes).
+
+## Decisions from grilling (2026-12-11)
+
+- A sixth, optional line in the Project Stakes template: `Backward compatibility:`. It appears in
+  the template, in the stakes question and in the viewer example [human].
+- No extra sentence in `reviewer.md`: reviewers already grade findings against the Project Stakes
+  [human].
+- Existing profiles: `sae status` asks about a missing line, as it already asks when the stakes
+  are not set. Writing the line (even with no value) silences the question [joint].
+- No `FIRST-RUN-WALKTHROUGH` job for this task, although the profile rule would require one for
+  "anything that asks the user for an answer after an update". The owner judges the change too
+  simple for it [human].
+
 ## Open questions
 
-- How the "one stop" and the two review questions fit together: one stop that asks both, or a
-  stop after the spec and a short one after the plan.
-- What the preset sets exactly, and whether one `sae approve` may cover spec and plan.
+- None.
 
 ## Related
 - Decision record draft "Every task gets a spec, a small task saves on reviews" (2026-10-13;

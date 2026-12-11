@@ -30,13 +30,22 @@ When the user names an existing task, run `sae status <task>` first.
 
 | The user wants | Load |
 |---|---|
-| a new task (a note or a backlog item), or to continue a task in phase `shaping` | [references/modes/shape.md](references/modes/shape.md) — intake, research, grilling, spec, spec review, spec approval |
-| to continue a task in phase `planning` | [references/modes/plan.md](references/modes/plan.md) — planner, plan review, plan gate, decision-record drafts, hand-off |
+| a new task (a note or a backlog item) without the fast lane, or to continue a task in phase `shaping` that is not `lane=fast` | [references/modes/shape.md](references/modes/shape.md) — intake, research, grilling, spec, spec review, spec approval |
+| the fast lane for a new task, or to continue a task with `lane=fast` (settings card) before plan approval | [references/modes/fast.md](references/modes/fast.md) — criteria, intake, short spec, inline jobs, the one stop, start |
+| to continue a task in phase `planning`, not `lane=fast`, before plan approval | [references/modes/plan.md](references/modes/plan.md) — planner, plan review, plan gate, decision-record drafts, hand-off |
 | to execute a task (plan approved, or phase `executing`) | [references/modes/execute.md](references/modes/execute.md) — task worktree, orchestration loop, holds, decisions, finish |
 | setup or model changes, or `sae` exited with code 2 | [references/modes/setup.md](references/modes/setup.md) — model lists, routing tables, harness permissions, repo profile |
 | to review findings or decision-record drafts | [references/modes/triage.md](references/modes/triage.md) — picks one of the two queues |
 
 Load only the reference for the current mode.
+
+**The fast lane** is a short path for a small task: one conversation, a short spec, jobs you
+write yourself, one stop, then execution. Propose it when you could hand the whole change to
+agents after one short conversation and the owner can judge it from one plain-words summary;
+two or three simple, independent jobs fit. Leave it on any of: jobs that depend on each other
+(a contract, an order, shared files); a decision only the owner can make, with a real tradeoff;
+a risky area (permissions, deleting or migrating data, a public interface); research that
+changes what the task is. The owner confirms every proposal.
 
 ## The CLI: sae
 

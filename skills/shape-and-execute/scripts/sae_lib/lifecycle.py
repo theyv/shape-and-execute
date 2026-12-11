@@ -32,7 +32,16 @@ from .common import (
     write_atomic,
     write_json,
 )
-from .config import cfg, load_config, new_task_settings, require_harness, settings_card, validate_config
+from .config import (
+    FAST_MODE_FILE,
+    cfg,
+    fast_lane_entry_message,
+    load_config,
+    new_task_settings,
+    require_harness,
+    settings_card,
+    validate_config,
+)
 from .gitutil import find_root, git, git_ok, git_user, run
 from .graph import fix_target, is_dropped, parallel_possible
 from .markdown import split_frontmatter
@@ -81,8 +90,10 @@ def cmd_new(args) -> int:
         fail(EXIT_USAGE, "The title is empty.")
     slug = slugify(args.slug or title)
     if args.backlog:
+        if args.fast:
+            fail(EXIT_USAGE, "--fast is for a task, not a backlog item.")
         return new_backlog_item(args, root, title, slug)
-    settings = new_task_settings(load_config())
+    settings = new_task_settings(load_config(), fast=args.fast)  # [LANE-SETTING], [LANE-REVIEW-POINTS]
     harness = require_harness(args.harness)
     from_item = None
     intent = template("intent.md").replace("<title>", title)
@@ -123,9 +134,14 @@ def cmd_new(args) -> int:
             f"{settings_card(settings)}")
     if from_item:
         text += f"\nPicked up from the backlog: {from_item['file']}\nIt stays until execution starts on the task branch."
+    data = {"task": task_id, "folder": str(folder), "intent": str(folder / "intent.md"),
+            "settings": settings, "from": from_item, "viewer": url, "viewer_hint": viewer_line}
+    if args.fast:
+        text += f"\nFast lane: load {FAST_MODE_FILE}."  # [FAST-HINTS]
+        data["entry_message"] = fast_lane_entry_message(task_id, settings["review"]["points"])  # [FAST-ENTRY]
+        text += f"\n{data['entry_message']}"
     text += f"\n{viewer_line}"
-    emit(args, text, {"task": task_id, "folder": str(folder), "intent": str(folder / "intent.md"),
-                      "settings": settings, "from": from_item, "viewer": url, "viewer_hint": viewer_line})
+    emit(args, text, data)
     return EXIT_OK
 
 
@@ -707,14 +723,20 @@ def register_new(sub, command):
                 "Creates .tasks/<id>/ with intent.md, settings.json (from the config defaults), state.json\n"
                 "(phase shaping) and events.jsonl. Prints the task ID and paths.\n"
                 "--from <file>: the backlog item becomes intent.md; the file stays until sae start removes it.\n"
-                "--backlog: creates .tasks/backlog/<stamp>--<slug>.md for work the user deferred; no task, no config.",
+                "--backlog: creates .tasks/backlog/<stamp>--<slug>.md for work the user deferred; no task, no config.\n"
+                "--fast: the fast lane (setting lane=fast): spec and plan reviews and job reviews off (review points:\n"
+                "integration only), one approval for both gates (sae approve <task> spec plan). Only on the user's\n"
+                "word; sae set <task> lane=full leaves it, until the plan is approved. Works with --from too. Prints\n"
+                "the entry message for the owner.",
                 ['new "Claims status self-service"', 'new "Billing export" --from .tasks/backlog/2026-10-06-1520--billing.md',
-                 'new "Billing export" --backlog --source claims-status'], [0, 1, 2], cmd_new)
+                 'new "Fix the typo in the footer" --fast', 'new "Billing export" --backlog --source claims-status'],
+                [0, 1, 2], cmd_new)
     p.add_argument("title")
     p.add_argument("--slug", help="folder slug; default: from the title")
     p.add_argument("--harness", choices=HARNESSES, help="orchestrator harness; default: detected")
     p.add_argument("--from", dest="from_file", metavar="FILE", help="backlog item to turn into this task")
     p.add_argument("--backlog", action="store_true", help="create a backlog item instead of a task")
+    p.add_argument("--fast", action="store_true", help="the fast lane: reviews off but the integration review, one approval for spec and plan")
     p.add_argument("--source", metavar="TASK", help="with --backlog: the task during which the user deferred the work")
 
 
