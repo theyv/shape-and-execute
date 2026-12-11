@@ -1,0 +1,829 @@
+{
+  "schema": 1,
+  "task": {
+    "id": "2026-12-11-1055--recurring-review-findings-force-a-fix-of",
+    "title": "Recurring review findings force a fix of their cause",
+    "created": "2026-12-11T10:55:17+01:00",
+    "author": "theyv",
+    "phase": "done",
+    "git": true,
+    "layout": "chain",
+    "orchestrator_harness": "claude",
+    "branch": "task/2026-12-11-1055--recurring-review-findings-force-a-fix-of",
+    "base": {
+      "branch": "main",
+      "commit": "c7a3a01"
+    },
+    "home": "~/Documents/fn-local/shape-and-execute",
+    "approvals": {
+      "spec": {
+        "at": "2026-12-11T12:33:09+01:00",
+        "by": "theyv"
+      },
+      "plan": {
+        "at": "2026-12-11T12:39:17+01:00",
+        "by": "theyv"
+      }
+    },
+    "settings_seen": {
+      "schema": 1,
+      "interaction": "auto",
+      "levels": {
+        "research": "balanced",
+        "planning": "balanced",
+        "execution": "balanced",
+        "review": "balanced"
+      },
+      "review": {
+        "points": [
+          "spec",
+          "selected-jobs"
+        ],
+        "provider": "codex"
+      },
+      "max_verify_failures": 3,
+      "max_review_rounds": 3
+    },
+    "last_change": "2026-12-11T15:07:23+01:00",
+    "overrides": {
+      "LOOPS-A": {
+        "harness": "claude",
+        "model": "sonnet",
+        "at": "2026-12-11T11:09:03+01:00",
+        "reason": "owner asked for Sonnet research"
+      },
+      "LOOPS-B": {
+        "harness": "claude",
+        "model": "sonnet",
+        "at": "2026-12-11T11:09:03+01:00",
+        "reason": "owner asked for Sonnet research"
+      },
+      "REVIEW-SPEC": {
+        "harness": "codex",
+        "model": "sol",
+        "effort": "xhigh",
+        "at": "2026-12-11T11:39:52+01:00",
+        "reason": "owner asked for sol xhigh on the spec review"
+      },
+      "PLAN": {
+        "harness": "codex",
+        "model": "sol",
+        "effort": "medium",
+        "at": "2026-12-11T12:32:52+01:00"
+      },
+      "RECUR-MARKING": {
+        "harness": "codex",
+        "model": "sol",
+        "effort": "high",
+        "at": "2026-12-11T12:38:31+01:00"
+      },
+      "RECUR-MARKING-FIX-1": {
+        "harness": "codex",
+        "model": "sol",
+        "effort": "high",
+        "at": "2026-12-11T12:56:23+01:00",
+        "reason": "owner: a fix job runs on the same model as the job it fixes (RECUR-MARKING: codex · sol · high)"
+      },
+      "RECUR-FIX-LOOP-FIX-1": {
+        "harness": "codex",
+        "model": "sol",
+        "effort": "high",
+        "at": "2026-12-11T13:32:07+01:00",
+        "reason": "owner: RECUR-FIX-LOOP fixes run on codex sol; effort high because findings 1 and 3 need a stored dispatch decision across collect, resume and review"
+      },
+      "RECUR-MARKING-FIX-2": {
+        "harness": "codex",
+        "model": "sol",
+        "effort": "medium",
+        "at": "2026-12-11T13:46:59+01:00",
+        "reason": "owner rule: fixes on the fixed job's model family; medium for one narrow finding"
+      }
+    },
+    "last_card": {
+      "at": "2026-12-11T12:39:51+01:00",
+      "phase": "executing",
+      "jobs": [
+        "RECUR-MARKING"
+      ],
+      "settings": {
+        "interaction": "auto",
+        "levels.research": "balanced",
+        "levels.planning": "balanced",
+        "levels.execution": "balanced",
+        "levels.review": "balanced",
+        "review.points": [
+          "spec",
+          "selected-jobs"
+        ],
+        "review.provider": "codex",
+        "max_verify_failures": 3,
+        "max_review_rounds": 3,
+        "task_difficulty": "normal",
+        "ask_signal": "on (mode default)",
+        "routing claude research balanced mechanical": "sonnet · medium",
+        "routing claude research balanced easy": "opus · medium",
+        "routing claude research balanced normal": "sonnet · high",
+        "routing claude research balanced hard": "opus · low",
+        "routing claude planning balanced normal": "opus · high",
+        "routing claude planning balanced hard": "opus · xhigh",
+        "routing claude execution balanced mechanical": "sonnet · high",
+        "routing claude execution balanced easy": "opus · medium",
+        "routing claude execution balanced normal": "opus · medium",
+        "routing claude execution balanced hard": "opus · high",
+        "routing claude review balanced normal": "opus · medium",
+        "routing claude review balanced hard": "opus · high",
+        "tier codex L1": "luna · xhigh",
+        "routing codex research balanced mechanical": "tier L1",
+        "tier codex L2": "sol · low",
+        "routing codex research balanced easy": "tier L2",
+        "tier codex L3": "sol · medium",
+        "routing codex research balanced normal": "tier L3",
+        "tier codex L4": "sol · high",
+        "routing codex research balanced hard": "tier L4",
+        "routing codex planning balanced normal": "tier L4",
+        "routing codex planning balanced hard": "tier L4",
+        "routing codex execution balanced mechanical": "tier L2",
+        "routing codex execution balanced easy": "tier L2",
+        "routing codex execution balanced normal": "tier L3",
+        "routing codex execution balanced hard": "tier L4",
+        "routing codex review balanced normal": "tier L3",
+        "routing codex review balanced hard": "tier L4",
+        "override LOOPS-A": "claude · sonnet",
+        "override LOOPS-B": "claude · sonnet",
+        "override REVIEW-SPEC": "codex · sol · xhigh",
+        "override PLAN": "codex · sol · medium",
+        "override RECUR-MARKING": "codex · sol · high",
+        "hold after RECUR-FIX-LOOP": "set",
+        "review flag RECUR-MARKING": "on",
+        "review flag RECUR-FIX-LOOP": "on"
+      }
+    },
+    "holds": {},
+    "worktree": "~/Library/Caches/shape-and-execute/worktrees/shape-and-execute-3f2d3e60/2026-12-11-1055--recurring-review-findings-force-a-fix-of/task"
+  },
+  "jobs": {
+    "LOOPS-A": {
+      "kind": "research",
+      "needs": [],
+      "difficulty": "normal",
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": null,
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T11:27:17+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "claude",
+          "model": "sonnet",
+          "model_entry": "sonnet",
+          "effort": "high",
+          "source": "override",
+          "tier": null,
+          "started": "2026-12-11T11:16:41+01:00",
+          "ended": "2026-12-11T11:25:52+01:00",
+          "tokens": 219405,
+          "duration_s": 536,
+          "agent_ref": null,
+          "reason": null,
+          "head": null
+        },
+        {
+          "n": 2,
+          "harness": "claude",
+          "model": "sonnet",
+          "model_entry": "sonnet",
+          "effort": "high",
+          "source": "override",
+          "tier": null,
+          "started": "2026-12-11T11:26:05+01:00",
+          "ended": "2026-12-11T11:27:17+01:00",
+          "tokens": 26004,
+          "duration_s": 84,
+          "agent_ref": null,
+          "reason": "anonymity pass: generic domain words",
+          "head": null
+        }
+      ],
+      "commits": [],
+      "summary": "research done, confidence medium",
+      "research_status": "done",
+      "confidence": "medium"
+    },
+    "LOOPS-B": {
+      "kind": "research",
+      "needs": [],
+      "difficulty": "normal",
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": null,
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T11:26:17+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "claude",
+          "model": "sonnet",
+          "model_entry": "sonnet",
+          "effort": "high",
+          "source": "override",
+          "tier": null,
+          "started": "2026-12-11T11:16:42+01:00",
+          "ended": "2026-12-11T11:24:25+01:00",
+          "tokens": 230236,
+          "duration_s": 441,
+          "agent_ref": null,
+          "reason": null,
+          "head": null
+        },
+        {
+          "n": 2,
+          "harness": "claude",
+          "model": "sonnet",
+          "model_entry": "sonnet",
+          "effort": "high",
+          "source": "override",
+          "tier": null,
+          "started": "2026-12-11T11:24:41+01:00",
+          "ended": "2026-12-11T11:26:17+01:00",
+          "tokens": 28483,
+          "duration_s": 104,
+          "agent_ref": null,
+          "reason": "anonymity pass: generic domain words",
+          "head": null
+        }
+      ],
+      "commits": [],
+      "summary": "research done, confidence medium",
+      "research_status": "done",
+      "confidence": "medium"
+    },
+    "REVIEW-SPEC": {
+      "kind": "review",
+      "needs": [],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "spec",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T11:46:31+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "xhigh",
+          "source": "override",
+          "tier": null,
+          "started": "2026-12-11T11:43:16+01:00",
+          "ended": "2026-12-11T11:46:31+01:00",
+          "tokens": 1016549,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": null,
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "xhigh",
+            "command": "rm -f <result> <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=xhigh -s read-only -C <workdir> -o <result> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "read-only requested"
+          }
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 1,
+      "summary": "verdict: changes-required",
+      "verdict": "changes-required"
+    },
+    "PLAN": {
+      "kind": "planning",
+      "needs": [],
+      "difficulty": "normal",
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": null,
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T12:37:07+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "override",
+          "tier": null,
+          "started": "2026-12-11T12:34:04+01:00",
+          "ended": "2026-12-11T12:37:07+01:00",
+          "tokens": 822979,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": null,
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium --dangerously-bypass-approvals-and-sandbox -C <workdir> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "bypass requested"
+          }
+        }
+      ],
+      "commits": [],
+      "summary": "RECUR-MARKING → RECUR-FIX-LOOP with an owner hold → VALIDATE-RECUR-LOOP"
+    },
+    "RECUR-MARKING": {
+      "kind": "implementation",
+      "needs": [],
+      "difficulty": "normal",
+      "review": true,
+      "final": false,
+      "fix_of": null,
+      "target": null,
+      "status": "done",
+      "merged": true,
+      "review_rounds": 3,
+      "last_change": "2026-12-11T14:39:27+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "high",
+          "source": "override",
+          "tier": null,
+          "started": "2026-12-11T12:40:57+01:00",
+          "ended": "2026-12-11T12:51:42+01:00",
+          "tokens": 2836233,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": "c7a3a01f218107c64d58c0dfb1e12e550f126841",
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "high",
+            "command": "rm -f <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=high --dangerously-bypass-approvals-and-sandbox -C <workdir> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "bypass requested"
+          }
+        }
+      ],
+      "commits": [
+        "10fbe4c71963bf7620833ef4a1d370cf9742106c"
+      ],
+      "summary": "REVIEW-RECUR-MARKING-3: changes required after 3 review rounds (max-review-rounds 3) — human decision"
+    },
+    "RECUR-FIX-LOOP": {
+      "kind": "implementation",
+      "needs": [
+        "RECUR-MARKING"
+      ],
+      "difficulty": "hard",
+      "review": true,
+      "final": false,
+      "fix_of": null,
+      "target": null,
+      "status": "done",
+      "merged": true,
+      "review_rounds": 2,
+      "last_change": "2026-12-11T14:22:41+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "claude",
+          "model": "opus",
+          "model_entry": "opus",
+          "effort": "high",
+          "source": "global",
+          "tier": null,
+          "started": "2026-12-11T12:52:09+01:00",
+          "ended": "2026-12-11T13:19:14+01:00",
+          "tokens": 250228,
+          "duration_s": 1601,
+          "agent_ref": "ab623693a578baa9f",
+          "reason": null,
+          "head": "10fbe4c71963bf7620833ef4a1d370cf9742106c"
+        }
+      ],
+      "commits": [
+        "caeb874fc46ea3676e3573638357bb8c25e83561",
+        "c3e4340acfa40cb0ef797f51c28d874433028222"
+      ],
+      "summary": "Fixes of recurring findings get the approved paragraph, must write a Cause section, and the next review judges it; the round-count trigger is gone."
+    },
+    "VALIDATE-RECUR-LOOP": {
+      "kind": "validation",
+      "needs": [
+        "RECUR-FIX-LOOP"
+      ],
+      "difficulty": "mechanical",
+      "review": false,
+      "final": true,
+      "fix_of": null,
+      "target": null,
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T14:52:18+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "claude",
+          "model": "sonnet",
+          "model_entry": "sonnet",
+          "effort": "high",
+          "source": "global",
+          "tier": null,
+          "started": "2026-12-11T14:39:29+01:00",
+          "ended": "2026-12-11T14:52:18+01:00",
+          "tokens": 91141,
+          "duration_s": 750,
+          "agent_ref": "a7358c718664340b4",
+          "reason": null,
+          "head": null
+        }
+      ],
+      "commits": [],
+      "summary": "Full suite passes on the integrated branch; every acceptance check traces to a test or the reviewed prompt diff, with no gaps."
+    },
+    "REVIEW-RECUR-MARKING": {
+      "kind": "review",
+      "needs": [
+        "RECUR-MARKING"
+      ],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "RECUR-MARKING",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T12:54:27+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "global",
+          "tier": "L3",
+          "started": "2026-12-11T12:52:08+01:00",
+          "ended": "2026-12-11T12:54:27+01:00",
+          "tokens": 713862,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": null,
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <result> <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium -s read-only -C <workdir> -o <result> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "read-only requested"
+          }
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 1,
+      "summary": "verdict: changes-required",
+      "verdict": "changes-required"
+    },
+    "RECUR-MARKING-FIX-1": {
+      "kind": "implementation",
+      "needs": [],
+      "difficulty": "normal",
+      "review": false,
+      "final": false,
+      "fix_of": "RECUR-MARKING",
+      "target": null,
+      "status": "done",
+      "merged": true,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T14:39:27+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "high",
+          "source": "override",
+          "tier": null,
+          "started": "2026-12-11T13:28:58+01:00",
+          "ended": "2026-12-11T13:44:07+01:00",
+          "tokens": 5595764,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": "c3e4340acfa40cb0ef797f51c28d874433028222",
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "high",
+            "command": "rm -f <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=high --dangerously-bypass-approvals-and-sandbox -C <workdir> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "bypass requested"
+          }
+        }
+      ],
+      "commits": [
+        "23ff06e565c9573ad4d7065c31df32a25e870b6f"
+      ],
+      "summary": "Fixed the three reviewed recurrence findings."
+    },
+    "REVIEW-RECUR-FIX-LOOP": {
+      "kind": "review",
+      "needs": [
+        "RECUR-FIX-LOOP"
+      ],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "RECUR-FIX-LOOP",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T13:31:56+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "high",
+          "source": "global",
+          "tier": "L4",
+          "started": "2026-12-11T13:28:58+01:00",
+          "ended": "2026-12-11T13:31:56+01:00",
+          "tokens": 1040633,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": null,
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "high",
+            "command": "rm -f <result> <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=high -s read-only -C <workdir> -o <result> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "read-only requested"
+          }
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 1,
+      "summary": "verdict: changes-required",
+      "verdict": "changes-required"
+    },
+    "RECUR-FIX-LOOP-FIX-1": {
+      "kind": "implementation",
+      "needs": [],
+      "difficulty": "normal",
+      "review": false,
+      "final": false,
+      "fix_of": "RECUR-FIX-LOOP",
+      "target": null,
+      "status": "done",
+      "merged": true,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T14:22:41+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "high",
+          "source": "override",
+          "tier": null,
+          "started": "2026-12-11T13:44:54+01:00",
+          "ended": "2026-12-11T14:12:59+01:00",
+          "tokens": 15746710,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": "23ff06e565c9573ad4d7065c31df32a25e870b6f",
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "high",
+            "command": "rm -f <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=high --dangerously-bypass-approvals-and-sandbox -C <workdir> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "bypass requested"
+          }
+        }
+      ],
+      "commits": [
+        "5959db03c3628b67e5c6a872e43ed0a2fd7b2aa3",
+        "74ec2d22919312059dbf38e2294cbc00031be01f"
+      ],
+      "summary": "Enforce Cause on recurring fixes, route proposals by review eligibility, and show saved finding IDs."
+    },
+    "REVIEW-RECUR-MARKING-2": {
+      "kind": "review",
+      "needs": [
+        "RECUR-MARKING",
+        "RECUR-MARKING-FIX-1"
+      ],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "RECUR-MARKING",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T13:46:37+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "global",
+          "tier": "L3",
+          "started": "2026-12-11T13:44:54+01:00",
+          "ended": "2026-12-11T13:46:37+01:00",
+          "tokens": 323624,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": null,
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <result> <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium -s read-only -C <workdir> -o <result> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "read-only requested"
+          }
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 2,
+      "summary": "verdict: changes-required",
+      "verdict": "changes-required"
+    },
+    "RECUR-MARKING-FIX-2": {
+      "kind": "implementation",
+      "needs": [],
+      "difficulty": "normal",
+      "review": false,
+      "final": false,
+      "fix_of": "RECUR-MARKING",
+      "target": null,
+      "status": "done",
+      "merged": true,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T14:39:27+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "override",
+          "tier": null,
+          "started": "2026-12-11T14:16:53+01:00",
+          "ended": "2026-12-11T14:36:19+01:00",
+          "tokens": 4368679,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": "74ec2d22919312059dbf38e2294cbc00031be01f",
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium --dangerously-bypass-approvals-and-sandbox -C <workdir> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "bypass requested"
+          }
+        }
+      ],
+      "commits": [
+        "4574fd6fc0cc10453733af2c7c098e70b3fa0c20",
+        "2d3684b9a369c4c9f605f9c957c0775afb4755bb"
+      ],
+      "approach_check": {
+        "round": "REVIEW-RECUR-MARKING-2",
+        "fix": 2,
+        "max_rounds": 3
+      },
+      "summary": "Bare Evidence filenames use tracked paths or same-target citations."
+    },
+    "REVIEW-RECUR-FIX-LOOP-2": {
+      "kind": "review",
+      "needs": [
+        "RECUR-FIX-LOOP",
+        "RECUR-FIX-LOOP-FIX-1"
+      ],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "RECUR-FIX-LOOP",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T14:20:34+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "high",
+          "source": "global",
+          "tier": "L4",
+          "started": "2026-12-11T14:16:50+01:00",
+          "ended": "2026-12-11T14:20:34+01:00",
+          "tokens": 1006910,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": null,
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "high",
+            "command": "rm -f <result> <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=high -s read-only -C <workdir> -o <result> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "read-only requested"
+          }
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 2,
+      "summary": "verdict: changes-required",
+      "verdict": "changes-required"
+    },
+    "REVIEW-RECUR-MARKING-3": {
+      "kind": "review",
+      "needs": [
+        "RECUR-MARKING",
+        "RECUR-MARKING-FIX-1",
+        "RECUR-MARKING-FIX-2"
+      ],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "RECUR-MARKING",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T14:38:17+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "global",
+          "tier": "L3",
+          "started": "2026-12-11T14:36:48+01:00",
+          "ended": "2026-12-11T14:38:17+01:00",
+          "tokens": 387662,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": null,
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <result> <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium -s read-only -C <workdir> -o <result> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "read-only requested"
+          }
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 3,
+      "summary": "verdict: changes-required",
+      "verdict": "changes-required",
+      "limit_park": 3
+    }
+  }
+}

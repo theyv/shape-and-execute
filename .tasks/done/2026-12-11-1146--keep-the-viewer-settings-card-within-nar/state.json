@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "task": {
+    "id": "2026-12-11-1146--keep-the-viewer-settings-card-within-nar",
+    "title": "Keep the viewer settings card within narrow windows",
+    "created": "2026-12-11T11:46:05+01:00",
+    "author": "theyv",
+    "phase": "abandoned",
+    "git": true,
+    "layout": null,
+    "orchestrator_harness": "codex",
+    "branch": null,
+    "base": null,
+    "home": "~/Documents/fn-local/shape-and-execute",
+    "approvals": {},
+    "settings_seen": {
+      "schema": 1,
+      "interaction": "auto",
+      "levels": {
+        "research": "balanced",
+        "planning": "balanced",
+        "execution": "balanced",
+        "review": "balanced"
+      },
+      "review": {
+        "points": [
+          "spec",
+          "plan",
+          "selected-jobs",
+          "integration"
+        ],
+        "provider": "codex"
+      },
+      "max_verify_failures": 3,
+      "max_review_rounds": 3
+    },
+    "last_change": "2026-12-11T13:07:06+01:00"
+  },
+  "jobs": {}
+}
