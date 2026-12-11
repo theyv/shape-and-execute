@@ -1,6 +1,6 @@
 """Project Stakes: where they are read from, the block of every dispatch prompt, the profile writer.
 
-[STAKES-LOOKUP], [STAKES-POINTER], [AMEND-1], [AMEND-2]. One profile for every reader and writer:
+[STAKES-LOOKUP], [STAKES-POINTER], [STAKES-MISSING-LINE], [AMEND-1], [AMEND-2]. One profile for every reader and writer:
 `.tasks/repo/profile.md` of the main worktree, also while a task runs in its task worktree.
 Reading happens at dispatch and status time, so a viewer edit reaches the next dispatch.
 `sae` never writes AGENTS.md or CLAUDE.md.
@@ -27,6 +27,8 @@ LABELS = ("Who uses it and why", "Acceptable breakage", "Backward compatibility"
           "So build it like")
 _LABEL_ONLY = re.compile(r"^\s*[-*]?\s*(?:" + "|".join(re.escape(l).replace("'", "['’]") for l in LABELS)
                          + r")\s*:\s*$", re.I)
+_LABEL_LINE = {label: re.compile(r"^\s*[-*]?\s*" + re.escape(label).replace("'", "['’]") + r"\s*:", re.I)
+               for label in LABELS}
 _HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 
 
@@ -215,6 +217,45 @@ def ask_text(root: Path) -> str:
         "from the repository, and the question is not asked again.",
         f"Write the answer to {path}, section \"{SECTION_TITLE}\". On a skip, write the profile",
         'template\'s "not set" line there.',
+    ])
+
+
+# What each template line asks, for the missing-line question ([STAKES-MISSING-LINE]).
+LABEL_MEANING = {
+    "Who uses it and why": "who uses the project and what for.",
+    "Acceptable breakage": "how much breakage is fine, in one or two sentences.",
+    "Backward compatibility": "must old saved data, formats and configs keep working after a change? If not, "
+                              "what must still hold?",
+    "What matters now": "what the project needs most at this stage.",
+    "Don't build": "what agents have already overbuilt here.",
+    "So build it like": "a toy, a tool for friends, a product people pay for, or a bank.",
+}
+
+
+def missing_labels(found: Stakes | None) -> list[str]:
+    """The template labels that have no line in a profile section that uses template lines
+    ([STAKES-MISSING-LINE]). A label line with no value counts as present. Empty for stakes from
+    AGENTS.md or CLAUDE.md, for free-form text (no template label line) and for no stakes."""
+    if not found or not found.in_profile:
+        return []
+    lines = (section_text(found.path) or "").split("\n")
+    present = [label for label in LABELS if any(_LABEL_LINE[label].match(line) for line in lines)]
+    return [label for label in LABELS if label not in present] if present else []
+
+
+def missing_text(root: Path, found: Stakes | None) -> str | None:
+    """The question `sae status` prints about template lines the profile lacks, or None."""
+    missing = missing_labels(found)
+    if not missing:
+        return None
+    return "\n".join([
+        f'Question for the owner: Project Stakes lack {"a line" if len(missing) == 1 else "lines"} '
+        f'({SECTION_TITLE} section of {profile_path(root)})',
+        "The section uses the profile template's lines; these are missing:",
+        *(f"  - {label}: {LABEL_MEANING[label]}" for label in missing),
+        "Ask the owner, with your draft from AGENTS.md, CLAUDE.md and the README, and write the answer to",
+        "the profile. If the owner has nothing to add, write the label with no value (for example",
+        f"`- {missing[0]}:`) to skip it; the question is then not asked again.",
     ])
 
 

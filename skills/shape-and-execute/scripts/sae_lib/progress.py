@@ -70,7 +70,8 @@ from .park_story import INTEGRATION, limit_parked_jobs, mark_approach_check, par
 from .prompts import EARLIER_RESULT_POINTER, build_prompt
 from .reviews import materialize_integration_review
 from .routing import easy_fallback_notice, model_text, resolve_model, routing_text, short_text
-from .stakes import find_stakes, profile_path, ask_text as stakes_ask_text, status_line as stakes_status_line
+from .stakes import (find_stakes, profile_path, ask_text as stakes_ask_text, missing_text as stakes_missing_text,
+                     status_line as stakes_status_line)
 from .session_tokens import record_session_snapshot
 from .tasks import (
     Task,
@@ -161,6 +162,8 @@ def cmd_status(args) -> int:
         lines += [stakes_status_line(task.root, found), f"Last change: {age_text(data['last_change'])}"]
         if not found:  # the question appears only while Project Stakes are not set
             lines += ["", stakes_ask_text(task.root), ""]
+        elif missing := stakes_missing_text(task.root, found):  # [STAKES-MISSING-LINE]
+            lines += ["", missing, ""]
         data["stakes"] = {"source": str(found.path) if found else None, "profile": str(profile_path(task.root))}
         data["routing_notice"] = easy_fallback_notice(task)  # [EASY-UPGRADE]
         if data["routing_notice"]:
@@ -237,6 +240,8 @@ def cmd_status(args) -> int:
     found = find_stakes(root)  # the same question as with a task, so setup can ask it before the first task
     if not found:
         lines += ["", stakes_ask_text(root)]
+    elif missing := stakes_missing_text(root, found):  # [STAKES-MISSING-LINE]
+        lines += ["", missing]
     emit(args, "\n".join(lines), {"tasks": tasks, "backlog": backlog, "open_findings": findings,
                                   "stakes": {"source": str(found.path) if found else None,
                                              "profile": str(profile_path(root))}})

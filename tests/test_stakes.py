@@ -1,6 +1,6 @@
 """Project Stakes: lookup order, the block in every dispatch prompt, `sae status`, the profile writer.
 
-[STAKES-LOOKUP], [STAKES-POINTER], [STAKES-ASK], [AMEND-1], [AMEND-2].
+[STAKES-LOOKUP], [STAKES-POINTER], [STAKES-ASK], [STAKES-MISSING-LINE], [AMEND-1], [AMEND-2].
 Run from the repository root:  python3 tests/run.py test_stakes
 """
 
@@ -203,6 +203,109 @@ class AskTests(StakesCase):
             self.assertIn("`sae status`", text)
             self.assertNotIn("every agent reads it", text)
             self.assertNotIn("A game for a kid", text)
+
+OLD_FIVE = ("- Who uses it and why: Friends.\n- Acceptable breakage: Any.\n- What matters now: Speed.\n"
+            "- Don't build: Recovery.\n- So build it like: A toy.\n")
+MISSING_QUESTION = "Question for the owner: Project Stakes lack a line"
+
+
+class MissingLineTests(StakesCase):
+    """[STAKES-MISSING-LINE], [EDGE-STAKES-FREEFORM]: a profile that lacks template lines is asked about them."""
+
+    def statuses(self, sb: Sandbox) -> list[str]:
+        """The status output with a task and without one."""
+        if "ml" not in sb.sae("status").stdout:
+            sb.new_task("ml", "ml")
+        return [sb.sae("status", "ml").stdout, sb.sae("status").stdout]
+
+    def test_an_old_five_line_profile_is_asked_about_backward_compatibility(self):
+        sb = self.home()
+        self.profile(sb, OLD_FIVE)
+        for out in self.statuses(sb):
+            self.assertEqual(out.count(MISSING_QUESTION), 1)
+            self.assertNotIn("Ask the six bullets", out)  # not the "not set" question
+            flat = " ".join(out.split())
+            self.assertIn("- Backward compatibility: must old saved data, formats and configs keep working", flat)
+            self.assertIn("write the label with no value", flat)
+            self.assertIn(str(sb.repo / ".tasks" / "repo" / "profile.md"), flat)
+            for label in stakes.LABELS:
+                if label != "Backward compatibility":
+                    self.assertNotIn(f"  - {label}:", out)
+
+    def test_several_missing_labels_are_all_named(self):
+        sb = self.home()
+        self.profile(sb, "- Who uses it and why: Friends.\n")
+        out = self.statuses(sb)[1]
+        self.assertIn("lack lines", out)
+        for label in stakes.LABELS[1:]:
+            self.assertIn(f"  - {label}:", out)
+        self.assertNotIn("  - Who uses it and why:", out)
+
+    def test_a_label_with_no_value_silences_the_question_and_stays_out_of_the_prompt(self):
+        sb = self.home()
+        self.profile(sb, OLD_FIVE)
+        before = self.block(sb)
+        self.assertEqual(self.statuses(sb)[0].count(MISSING_QUESTION), 1)
+        self.profile(sb, OLD_FIVE.replace("- What matters", "- Backward compatibility:\n- What matters"))
+        for out in self.statuses(sb):
+            self.assertNotIn("Question for the owner", out)
+        self.assertEqual(self.block(sb), before)
+        self.assertNotIn("Backward compatibility", before)
+
+    def test_a_label_with_a_value_or_a_comment_counts_as_present(self):
+        sb = self.home()
+        self.profile(sb, OLD_FIVE.replace("- What matters", "- Backward compatibility: None.\n- What matters"))
+        self.assertNotIn("Question for the owner", self.statuses(sb)[1])
+        self.profile(sb, OLD_FIVE.replace("- What matters", "- Backward compatibility: <!-- optional -->\n- What matters"))
+        self.assertNotIn("Question for the owner", self.statuses(sb)[1])
+
+    def test_the_current_profile_of_this_repository_gets_no_question(self):
+        sb = self.home()
+        self.profile(sb, FILLED.replace("- What matters", "- Backward compatibility: None.\n- What matters"))
+        self.assertEqual(stakes.missing_labels(stakes.find_stakes(sb.repo)), [])
+        self.assertNotIn("Question for the owner", self.statuses(sb)[0])
+
+    def test_not_set_free_form_and_instruction_file_stakes_get_no_missing_line_question(self):
+        sb = self.home()
+        self.profile(sb, "- Not set by the owner. Set the bar yourself.\n")
+        for out in self.statuses(sb):
+            self.assertNotIn("Question for the owner", out)
+        self.profile(sb, "We build a toy; breakage is fine.\n")
+        self.assertNotIn("Question for the owner", self.statuses(sb)[1])
+        self.profile(sb, "- Something that is not a template line.\n")
+        self.assertNotIn("Question for the owner", self.statuses(sb)[1])
+        self.profile(sb, None)
+        self.instructions(sb, "AGENTS.md", "- Who uses it and why: Me.\n")
+        for out in self.statuses(sb):
+            self.assertNotIn("Question for the owner", out)
+        (sb.repo / "AGENTS.md").unlink()
+        self.instructions(sb, "CLAUDE.md", "- Who uses it and why: Me.\n")
+        self.assertNotIn("Question for the owner", self.statuses(sb)[1])
+
+    def test_unset_stakes_get_only_the_existing_question(self):
+        sb = self.home()
+        self.profile(sb, EMPTY_LABELS)  # every label empty: not set
+        for out in self.statuses(sb):
+            self.assertIn("Ask the six bullets", out)
+            self.assertNotIn(MISSING_QUESTION, out)
+
+    def test_a_label_in_another_case_or_with_a_curly_apostrophe_counts_as_present(self):
+        sb = self.home()
+        body = OLD_FIVE.replace("- Don't build: Recovery.", "* don\u2019t build: Recovery.") + "- backward compatibility :\n"
+        self.profile(sb, body)
+        self.assertNotIn("Question for the owner", self.statuses(sb)[1])
+
+    def test_the_question_writes_nothing(self):
+        sb = self.home()
+        path = self.profile(sb, OLD_FIVE)
+        stored = path.read_bytes()
+        sb.new_task("q", "q")
+        before = sb.git("status", "--porcelain", "--untracked-files=all")
+        sb.sae("status", "q")
+        sb.sae("status")
+        self.assertEqual(sb.git("status", "--porcelain", "--untracked-files=all"), before)
+        self.assertEqual(path.read_bytes(), stored)
+
 
 class PromptKindTests(StakesCase):
     def count(self, text: str) -> int:
