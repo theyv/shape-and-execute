@@ -254,6 +254,16 @@ class EntryMessageTests(SaeTestCase):
         task = new_task(sb, "ownpoints", jobs=())
         out = sb.sae("set", "ownpoints", "lane=fast", "review=spec,integration").stdout
         self.assertEqual(entry_line(out), fast_lane_entry_message(task, ["spec", "integration"]))
+        self.assertIn("the owner's ok starts execution.", entry_line(out))
+
+    def test_with_the_plan_review_point_the_ok_starts_the_plan_review_not_execution(self):
+        sb = self.sandbox(points=DEFAULT_POINTS)
+        task = new_task(sb, "planpoint", jobs=())
+        line = entry_line(sb.sae("set", "planpoint", "lane=fast", "review=plan,integration").stdout)
+        self.assertEqual(line, fast_lane_entry_message(task, ["plan", "integration"]))
+        self.assertIn("the owner's ok starts the plan review; execution follows once the review is settled "
+                      "and the plan is approved.", line)
+        self.assertNotIn("ok starts execution", line)
 
 
 class ApproveBothTests(ReviewFlowCase):

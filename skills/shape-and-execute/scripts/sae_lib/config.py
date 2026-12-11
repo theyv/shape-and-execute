@@ -803,7 +803,8 @@ def fast_lane_entry_message(task_id: str, points) -> str:
                ("the integration review of the whole change", ("integration",)))
     kept = [name for name, keys in reviews if any(k in points for k in keys)]
     skipped = [name for name, keys in reviews if name not in kept]
-    review_question = "" if "plan" in points else " The owner can ask for a review before the start."
+    after_ok = ("the plan review; execution follows once the review is settled and the plan is approved."
+                if "plan" in points else "execution. The owner can ask for a review before the start.")
     skips = ["a separate planner", *skipped, "separate approvals of spec and plan"]
     keeps = ["a spec with requirements", "a fresh worker for each job", *kept, "the decision trail in the task files"]
     return ("ENTRY MESSAGE FOR THE OWNER (relay it as prose, in the conversation language): "
@@ -811,7 +812,7 @@ def fast_lane_entry_message(task_id: str, points) -> str:
             "jobs written inline, one stop, then execution. "
             f"It skips {', '.join(skips)}. It keeps {', '.join(keeps)}. "
             "One stop: a plain-words summary of the requirements and the jobs; the owner's ok starts "
-            f"execution.{review_question} "
+            f"{after_ok} "
             "If something bigger shows up, the agent stops and proposes the full flow. The owner can switch "
             f"lanes until the plan is approved (sae set {task_id} lane=full).")
 
