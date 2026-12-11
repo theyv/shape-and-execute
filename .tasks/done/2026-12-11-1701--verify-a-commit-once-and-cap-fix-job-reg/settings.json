@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "interaction": "full-auto",
+  "levels": {
+    "research": "balanced",
+    "planning": "balanced",
+    "execution": "balanced",
+    "review": "balanced"
+  },
+  "review": {
+    "points": [
+      "spec",
+      "plan",
+      "selected-jobs",
+      "integration"
+    ],
+    "provider": "codex"
+  },
+  "max_verify_failures": 3,
+  "max_review_rounds": 3,
+  "fix_provider": "codex"
+}

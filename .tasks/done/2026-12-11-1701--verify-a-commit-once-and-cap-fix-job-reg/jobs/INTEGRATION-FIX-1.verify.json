@@ -1,0 +1,12 @@
+{
+  "head_start": "30fef7e0fc576eb8512d63cba6f1580b6aab575f",
+  "head_end": "30fef7e0fc576eb8512d63cba6f1580b6aab575f",
+  "clean_start": true,
+  "clean_end": true,
+  "commands": [
+    "python3 tests/run.py test_verify",
+    "python3 -m unittest discover -s tests -p test_sae.py -k test_worktrees_review_verify_and_finish"
+  ],
+  "outcome": "pass",
+  "at": "2026-12-11T18:48:06+01:00"
+}

@@ -1,0 +1,1222 @@
+{
+  "schema": 1,
+  "task": {
+    "id": "2026-12-11-1701--verify-a-commit-once-and-cap-fix-job-reg",
+    "title": "Verify a commit once and cap fix-job regression tests",
+    "created": "2026-12-11T17:01:04+01:00",
+    "author": "theyv",
+    "phase": "done",
+    "git": true,
+    "layout": "chain",
+    "orchestrator_harness": "claude",
+    "branch": "task/2026-12-11-1701--verify-a-commit-once-and-cap-fix-job-reg",
+    "base": {
+      "branch": "main",
+      "commit": "6f33079"
+    },
+    "home": "~/Documents/fn-local/shape-and-execute",
+    "approvals": {
+      "spec": {
+        "at": "2026-12-11T17:36:44+01:00",
+        "by": "theyv"
+      },
+      "plan": {
+        "at": "2026-12-11T17:47:01+01:00",
+        "by": "theyv"
+      }
+    },
+    "settings_seen": {
+      "schema": 1,
+      "interaction": "full-auto",
+      "levels": {
+        "research": "balanced",
+        "planning": "balanced",
+        "execution": "balanced",
+        "review": "balanced"
+      },
+      "review": {
+        "points": [
+          "spec",
+          "plan",
+          "selected-jobs",
+          "integration"
+        ],
+        "provider": "codex"
+      },
+      "max_verify_failures": 3,
+      "max_review_rounds": 3,
+      "fix_provider": "codex"
+    },
+    "last_change": "2026-12-11T18:59:24+01:00",
+    "last_card": {
+      "at": "2026-12-11T18:54:14+01:00",
+      "phase": "executing",
+      "jobs": [
+        "REVIEW-INTEGRATION-3"
+      ],
+      "settings": {
+        "interaction": "full-auto",
+        "levels.research": "balanced",
+        "levels.planning": "balanced",
+        "levels.execution": "balanced",
+        "levels.review": "balanced",
+        "review.points": [
+          "spec",
+          "plan",
+          "selected-jobs",
+          "integration"
+        ],
+        "review.provider": "codex",
+        "fix_provider": "codex",
+        "max_verify_failures": 3,
+        "max_review_rounds": 3,
+        "task_difficulty": "normal",
+        "ask_signal": "on (mode default)",
+        "routing claude research balanced mechanical": "sonnet · medium",
+        "routing claude research balanced easy": "opus · medium",
+        "routing claude research balanced normal": "sonnet · high",
+        "routing claude research balanced hard": "opus · low",
+        "routing claude planning balanced normal": "opus · high",
+        "routing claude planning balanced hard": "opus · xhigh",
+        "routing claude execution balanced mechanical": "sonnet · high",
+        "routing claude execution balanced easy": "opus · medium",
+        "routing claude execution balanced normal": "opus · medium",
+        "routing claude execution balanced hard": "opus · high",
+        "routing claude review balanced normal": "opus · medium",
+        "routing claude review balanced hard": "opus · high",
+        "tier codex L1": "luna · xhigh",
+        "routing codex research balanced mechanical": "tier L1",
+        "tier codex L2": "sol · low",
+        "routing codex research balanced easy": "tier L2",
+        "tier codex L3": "sol · medium",
+        "routing codex research balanced normal": "tier L3",
+        "tier codex L4": "sol · high",
+        "routing codex research balanced hard": "tier L4",
+        "routing codex planning balanced normal": "tier L4",
+        "routing codex planning balanced hard": "tier L4",
+        "routing codex execution balanced mechanical": "tier L2",
+        "routing codex execution balanced easy": "tier L2",
+        "routing codex execution balanced normal": "tier L3",
+        "routing codex execution balanced hard": "tier L4",
+        "routing codex review balanced normal": "tier L3",
+        "routing codex review balanced hard": "tier L4",
+        "override PLAN": "codex · sol · medium",
+        "override REVIEW-PLAN": "codex · sol · high",
+        "override SUITE-TRIM": "codex · sol · medium",
+        "override VERIFY-ONCE": "codex",
+        "override FINAL-CHECK": "codex",
+        "override REVIEW-INTEGRATION": "codex",
+        "override REVIEW-VERIFY-ONCE": "codex · sol · xhigh",
+        "override SUITE-SPEED": "codex · sol · medium",
+        "override GITIGNORE-TESTS": "codex",
+        "writer rule VERIFY-ONCE": "codex",
+        "review flag SUITE-TRIM": "off",
+        "review flag VERIFY-ONCE": "on",
+        "review flag SUITE-SPEED": "off",
+        "review flag VERIFY-ONCE-FIX-1": "off",
+        "review flag INTEGRATION-FIX-1": "off",
+        "review flag GITIGNORE-TESTS": "off"
+      }
+    },
+    "overrides": {
+      "PLAN": {
+        "harness": "codex",
+        "model": "sol",
+        "effort": "medium",
+        "at": "2026-12-11T17:20:47+01:00"
+      },
+      "REVIEW-PLAN": {
+        "harness": "codex",
+        "model": "sol",
+        "effort": "high",
+        "at": "2026-12-11T17:20:55+01:00"
+      },
+      "SUITE-TRIM": {
+        "harness": "codex",
+        "model": "sol",
+        "effort": "medium",
+        "at": "2026-12-11T17:41:02+01:00",
+        "by": "cli",
+        "reason": "owner: trim on Codex sol medium (spec DECISION-TRIM-MODEL)"
+      },
+      "VERIFY-ONCE": {
+        "harness": "codex",
+        "at": "2026-12-11T17:41:08+01:00",
+        "by": "cli",
+        "reason": "owner: every agent job runs on Codex"
+      },
+      "FINAL-CHECK": {
+        "harness": "codex",
+        "at": "2026-12-11T17:41:10+01:00",
+        "by": "cli",
+        "reason": "owner: every agent job runs on Codex"
+      },
+      "REVIEW-INTEGRATION": {
+        "harness": "codex",
+        "at": "2026-12-11T17:41:11+01:00",
+        "by": "cli",
+        "reason": "owner: every agent job runs on Codex"
+      },
+      "REVIEW-VERIFY-ONCE": {
+        "harness": "codex",
+        "model": "sol",
+        "effort": "xhigh",
+        "at": "2026-12-11T18:18:25+01:00",
+        "by": "viewer"
+      },
+      "SUITE-SPEED": {
+        "harness": "codex",
+        "model": "sol",
+        "effort": "medium",
+        "at": "2026-12-11T18:18:59+01:00",
+        "by": "cli",
+        "reason": "owner: every agent job on Codex; same routing as SUITE-TRIM"
+      },
+      "GITIGNORE-TESTS": {
+        "harness": "codex",
+        "at": "2026-12-11T18:53:10+01:00",
+        "by": "cli",
+        "reason": "owner: every agent job on Codex"
+      }
+    },
+    "worktree": "~/Library/Caches/shape-and-execute/worktrees/shape-and-execute-3f2d3e60/2026-12-11-1701--verify-a-commit-once-and-cap-fix-job-reg/task",
+    "fix_overrides": {
+      "VERIFY-ONCE": {
+        "harness": "codex",
+        "at": "2026-12-11T17:48:44+01:00",
+        "by": "viewer"
+      }
+    }
+  },
+  "jobs": {
+    "REVIEW-SPEC": {
+      "kind": "review",
+      "needs": [],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "spec",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T17:22:39+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "global",
+          "tier": "L3",
+          "provenance": {
+            "harness": {
+              "source": "task",
+              "setting": "review.provider"
+            },
+            "model": {
+              "source": "global",
+              "setting": "routing.codex.tiers.L3"
+            },
+            "effort": {
+              "source": "global",
+              "setting": "routing.codex.tiers.L3"
+            }
+          },
+          "started": "2026-12-11T17:20:32+01:00",
+          "ended": "2026-12-11T17:22:39+01:00",
+          "tokens": 359387,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": null,
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <result> <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium -s read-only -C <workdir> -o <result> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "read-only requested"
+          }
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 1,
+      "summary": "verdict: changes-required",
+      "verdict": "changes-required"
+    },
+    "PLAN": {
+      "kind": "planning",
+      "needs": [],
+      "difficulty": "normal",
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": null,
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T17:46:54+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "override",
+          "tier": null,
+          "provenance": {
+            "harness": {
+              "source": "override",
+              "setting": "overrides.PLAN"
+            },
+            "model": {
+              "source": "override",
+              "setting": "overrides.PLAN.model"
+            },
+            "effort": {
+              "source": "override",
+              "setting": "overrides.PLAN.effort"
+            }
+          },
+          "started": "2026-12-11T17:37:52+01:00",
+          "ended": "2026-12-11T17:40:42+01:00",
+          "tokens": 611974,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": null,
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium --dangerously-bypass-approvals-and-sandbox -C <workdir> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "bypass requested"
+          }
+        },
+        {
+          "n": 2,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "override",
+          "tier": null,
+          "provenance": {
+            "harness": {
+              "source": "override",
+              "setting": "overrides.PLAN"
+            },
+            "model": {
+              "source": "override",
+              "setting": "overrides.PLAN.model"
+            },
+            "effort": {
+              "source": "override",
+              "setting": "overrides.PLAN.effort"
+            }
+          },
+          "started": "2026-12-11T17:45:17+01:00",
+          "ended": "2026-12-11T17:46:54+01:00",
+          "tokens": 310642,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": "plan review: changes required. Apply REVIEW-PLAN findings 1-3 as logged: (1) VERIFY-ONCE: sae verify runs each verify command in its own process group and stops the whole group when it is interrupted or killed; acceptance: an immediate retry after interruption cannot overlap the first command. (2) Add references/roles/integration-worker.md to VERIFY-ONCE scope; it points to the shared verify and test rules of worker.md. (3) FINAL-CHECK records the checked HEAD and outcome; drop its test count and timing (SUITE-TRIM keeps them). Finding 4 is done: SUITE-TRIM override is codex sol medium. Remove the VERIFY-ONCE hold step from plan.md: the task runs in full-auto, which waives the AGENTS.md prompt-change hold (logged decision).",
+          "head": null,
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium --dangerously-bypass-approvals-and-sandbox -C <workdir> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "bypass requested"
+          }
+        }
+      ],
+      "commits": [],
+      "summary": "SUITE-TRIM → VERIFY-ONCE → FINAL-CHECK"
+    },
+    "SUITE-TRIM": {
+      "kind": "implementation",
+      "needs": [
+        "PLAN"
+      ],
+      "difficulty": "normal",
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": null,
+      "status": "done",
+      "merged": true,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T18:08:23+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "override",
+          "tier": null,
+          "provenance": {
+            "harness": {
+              "source": "override",
+              "setting": "overrides.SUITE-TRIM",
+              "by": "cli"
+            },
+            "model": {
+              "source": "override",
+              "setting": "overrides.SUITE-TRIM.model",
+              "by": "cli"
+            },
+            "effort": {
+              "source": "override",
+              "setting": "overrides.SUITE-TRIM.effort",
+              "by": "cli"
+            }
+          },
+          "started": "2026-12-11T17:47:24+01:00",
+          "ended": "2026-12-11T18:08:15+01:00",
+          "tokens": 11428468,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": "6f33079ffbb3efddb239b8f610065134cd8d8129",
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium --dangerously-bypass-approvals-and-sandbox -C <workdir> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "bypass requested"
+          }
+        }
+      ],
+      "commits": [
+        "a2c5e194ee1a6d675f97ef6ec7623dfaf042b097"
+      ],
+      "summary": "Removed 54 cases from the passing baseline and retained every CLI main path."
+    },
+    "VERIFY-ONCE": {
+      "kind": "implementation",
+      "needs": [
+        "SUITE-TRIM"
+      ],
+      "difficulty": "normal",
+      "review": true,
+      "final": false,
+      "fix_of": null,
+      "target": null,
+      "status": "done",
+      "merged": true,
+      "review_rounds": 1,
+      "last_change": "2026-12-11T18:29:51+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "override",
+          "tier": "L3",
+          "provenance": {
+            "harness": {
+              "source": "override",
+              "setting": "overrides.VERIFY-ONCE",
+              "by": "cli"
+            },
+            "model": {
+              "source": "global",
+              "setting": "routing.codex.tiers.L3"
+            },
+            "effort": {
+              "source": "global",
+              "setting": "routing.codex.tiers.L3"
+            }
+          },
+          "started": "2026-12-11T18:10:17+01:00",
+          "ended": "2026-12-11T18:17:52+01:00",
+          "tokens": 2073042,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": "9ab97a2b347c3e62220e188581cfd9b52fb7ea22",
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium --dangerously-bypass-approvals-and-sandbox -C <workdir> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "bypass requested"
+          }
+        }
+      ],
+      "commits": [
+        "8bc802900405d638da6ff8032c6464d3d4da4784"
+      ],
+      "summary": "Record job verification against its commit and reuse matching passes at collect."
+    },
+    "FINAL-CHECK": {
+      "kind": "validation",
+      "needs": [
+        "VERIFY-ONCE",
+        "REVIEW-INTEGRATION-2"
+      ],
+      "difficulty": "mechanical",
+      "review": false,
+      "final": true,
+      "fix_of": null,
+      "target": null,
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T18:57:44+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "low",
+          "source": "override",
+          "tier": "L2",
+          "provenance": {
+            "harness": {
+              "source": "override",
+              "setting": "overrides.FINAL-CHECK",
+              "by": "cli"
+            },
+            "model": {
+              "source": "global",
+              "setting": "routing.codex.tiers.L2"
+            },
+            "effort": {
+              "source": "global",
+              "setting": "routing.codex.tiers.L2"
+            }
+          },
+          "started": "2026-12-11T18:50:14+01:00",
+          "ended": "2026-12-11T18:52:56+01:00",
+          "tokens": 432714,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": null,
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "low",
+            "command": "rm -f <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=low --dangerously-bypass-approvals-and-sandbox -C <workdir> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "bypass requested"
+          }
+        },
+        {
+          "n": 2,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "low",
+          "source": "override",
+          "tier": "L2",
+          "provenance": {
+            "harness": {
+              "source": "override",
+              "setting": "overrides.FINAL-CHECK",
+              "by": "cli"
+            },
+            "model": {
+              "source": "global",
+              "setting": "routing.codex.tiers.L2"
+            },
+            "effort": {
+              "source": "global",
+              "setting": "routing.codex.tiers.L2"
+            }
+          },
+          "started": "2026-12-11T18:55:05+01:00",
+          "ended": "2026-12-11T18:57:44+01:00",
+          "tokens": 340658,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": "rerun after GITIGNORE-TESTS fixed the two failing assertions; run sae verify once on the current task branch",
+          "head": null,
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "low",
+            "command": "rm -f <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=low --dangerously-bypass-approvals-and-sandbox -C <workdir> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "bypass requested"
+          }
+        }
+      ],
+      "commits": [],
+      "generated_needs": [
+        "REVIEW-INTEGRATION-2"
+      ],
+      "summary": "The full suite passed on the integrated task HEAD."
+    },
+    "REVIEW-PLAN": {
+      "kind": "review",
+      "needs": [],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "plan",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T17:45:06+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "high",
+          "source": "override",
+          "tier": null,
+          "provenance": {
+            "harness": {
+              "source": "override",
+              "setting": "overrides.REVIEW-PLAN"
+            },
+            "model": {
+              "source": "override",
+              "setting": "overrides.REVIEW-PLAN.model"
+            },
+            "effort": {
+              "source": "override",
+              "setting": "overrides.REVIEW-PLAN.effort"
+            }
+          },
+          "started": "2026-12-11T17:40:57+01:00",
+          "ended": "2026-12-11T17:45:06+01:00",
+          "tokens": 1478737,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": null,
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "high",
+            "command": "rm -f <result> <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=high -s read-only -C <workdir> -o <result> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "read-only requested"
+          }
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 1,
+      "summary": "verdict: changes-required",
+      "verdict": "changes-required"
+    },
+    "REVIEW-VERIFY-ONCE": {
+      "kind": "review",
+      "needs": [
+        "VERIFY-ONCE"
+      ],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "VERIFY-ONCE",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T18:22:50+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "xhigh",
+          "source": "override",
+          "tier": null,
+          "provenance": {
+            "harness": {
+              "source": "override",
+              "setting": "overrides.REVIEW-VERIFY-ONCE",
+              "by": "viewer"
+            },
+            "model": {
+              "source": "override",
+              "setting": "overrides.REVIEW-VERIFY-ONCE.model",
+              "by": "viewer"
+            },
+            "effort": {
+              "source": "override",
+              "setting": "overrides.REVIEW-VERIFY-ONCE.effort",
+              "by": "viewer"
+            }
+          },
+          "started": "2026-12-11T18:18:28+01:00",
+          "ended": "2026-12-11T18:22:50+01:00",
+          "tokens": 844442,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": null,
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "xhigh",
+            "command": "rm -f <result> <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=xhigh -s read-only -C <workdir> -o <result> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "read-only requested"
+          }
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 1,
+      "summary": "verdict: changes-required",
+      "verdict": "changes-required",
+      "recurring_findings": []
+    },
+    "SUITE-SPEED": {
+      "kind": "implementation",
+      "needs": [
+        "VERIFY-ONCE"
+      ],
+      "difficulty": "normal",
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": null,
+      "status": "done",
+      "merged": true,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T18:40:10+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "override",
+          "tier": null,
+          "provenance": {
+            "harness": {
+              "source": "override",
+              "setting": "overrides.SUITE-SPEED",
+              "by": "cli"
+            },
+            "model": {
+              "source": "override",
+              "setting": "overrides.SUITE-SPEED.model",
+              "by": "cli"
+            },
+            "effort": {
+              "source": "override",
+              "setting": "overrides.SUITE-SPEED.effort",
+              "by": "cli"
+            }
+          },
+          "started": "2026-12-11T18:29:54+01:00",
+          "ended": "2026-12-11T18:40:05+01:00",
+          "tokens": 8968479,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": "60df342c5b2f70e5fa646588c38001f63dca4678",
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium --dangerously-bypass-approvals-and-sandbox -C <workdir> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "bypass requested"
+          }
+        }
+      ],
+      "commits": [
+        "2815c9afc5089800fbb2cf8ac5251d6124275517"
+      ],
+      "summary": "All 521 tests pass and the full suite took 60% less wall time."
+    },
+    "VERIFY-ONCE-FIX-1": {
+      "kind": "implementation",
+      "needs": [],
+      "difficulty": "normal",
+      "review": false,
+      "final": false,
+      "fix_of": "VERIFY-ONCE",
+      "target": null,
+      "status": "done",
+      "merged": true,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T18:29:51+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "global",
+          "tier": "L3",
+          "provenance": {
+            "harness": {
+              "source": "writer-rule",
+              "setting": "fix_overrides.VERIFY-ONCE",
+              "by": "viewer",
+              "writer": "VERIFY-ONCE"
+            },
+            "model": {
+              "source": "global",
+              "setting": "routing.codex.tiers.L3"
+            },
+            "effort": {
+              "source": "global",
+              "setting": "routing.codex.tiers.L3"
+            }
+          },
+          "started": "2026-12-11T18:23:15+01:00",
+          "ended": "2026-12-11T18:27:35+01:00",
+          "tokens": 1220801,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": "8bc802900405d638da6ff8032c6464d3d4da4784",
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium --dangerously-bypass-approvals-and-sandbox -C <workdir> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "bypass requested"
+          }
+        }
+      ],
+      "commits": [
+        "60df342c5b2f70e5fa646588c38001f63dca4678"
+      ],
+      "answers": {
+        "round": "REVIEW-VERIFY-ONCE",
+        "selected": null,
+        "findings": [
+          "1",
+          "2",
+          "3"
+        ],
+        "recurring": []
+      },
+      "summary": "Verify waits for captured output to close and records only attempted commands."
+    },
+    "REVIEW-VERIFY-ONCE-2": {
+      "kind": "review",
+      "needs": [
+        "VERIFY-ONCE",
+        "VERIFY-ONCE-FIX-1"
+      ],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "VERIFY-ONCE",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T18:29:51+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "xhigh",
+          "source": "override",
+          "tier": null,
+          "provenance": {
+            "harness": {
+              "source": "override",
+              "setting": "overrides.REVIEW-VERIFY-ONCE",
+              "by": "viewer"
+            },
+            "model": {
+              "source": "override",
+              "setting": "overrides.REVIEW-VERIFY-ONCE.model",
+              "by": "viewer"
+            },
+            "effort": {
+              "source": "override",
+              "setting": "overrides.REVIEW-VERIFY-ONCE.effort",
+              "by": "viewer"
+            }
+          },
+          "started": "2026-12-11T18:28:02+01:00",
+          "ended": "2026-12-11T18:29:51+01:00",
+          "tokens": 263555,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": null,
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "xhigh",
+            "command": "rm -f <result> <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=xhigh -s read-only -C <workdir> -o <result> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "read-only requested"
+          }
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 2,
+      "summary": "verdict: pass",
+      "verdict": "pass",
+      "recurring_findings": []
+    },
+    "REVIEW-INTEGRATION": {
+      "kind": "review",
+      "needs": [
+        "SUITE-TRIM",
+        "VERIFY-ONCE",
+        "SUITE-SPEED",
+        "VERIFY-ONCE-FIX-1"
+      ],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "integration",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T18:42:42+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "override",
+          "tier": "L3",
+          "provenance": {
+            "harness": {
+              "source": "override",
+              "setting": "overrides.REVIEW-INTEGRATION",
+              "by": "cli"
+            },
+            "model": {
+              "source": "global",
+              "setting": "routing.codex.tiers.L3"
+            },
+            "effort": {
+              "source": "global",
+              "setting": "routing.codex.tiers.L3"
+            }
+          },
+          "started": "2026-12-11T18:40:13+01:00",
+          "ended": "2026-12-11T18:42:42+01:00",
+          "tokens": 953281,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": "2815c9afc5089800fbb2cf8ac5251d6124275517",
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <result> <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium -s read-only -C <workdir> -o <result> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "read-only requested"
+          }
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 1,
+      "limit": null,
+      "since": null,
+      "summary": "verdict: changes-required",
+      "verdict": "changes-required",
+      "recurring_findings": []
+    },
+    "INTEGRATION-FIX-1": {
+      "kind": "implementation",
+      "needs": [],
+      "difficulty": "normal",
+      "review": false,
+      "final": false,
+      "fix_of": "REVIEW-INTEGRATION",
+      "target": null,
+      "status": "done",
+      "merged": true,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T18:48:38+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "global",
+          "tier": "L3",
+          "provenance": {
+            "harness": {
+              "source": "task-fix-provider",
+              "setting": "fix_provider",
+              "by": "cli"
+            },
+            "model": {
+              "source": "global",
+              "setting": "routing.codex.tiers.L3"
+            },
+            "effort": {
+              "source": "global",
+              "setting": "routing.codex.tiers.L3"
+            }
+          },
+          "started": "2026-12-11T18:42:56+01:00",
+          "ended": "2026-12-11T18:48:28+01:00",
+          "tokens": 2442536,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": "2815c9afc5089800fbb2cf8ac5251d6124275517",
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium --dangerously-bypass-approvals-and-sandbox -C <workdir> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "bypass requested"
+          }
+        }
+      ],
+      "commits": [
+        "c8b435a0c03930834674db7ccfa4de9ed2bb7709",
+        "7acd807dbed9e6dd82fed20fe3452b81bf139ad8",
+        "30fef7e0fc576eb8512d63cba6f1580b6aab575f"
+      ],
+      "answers": {
+        "round": "REVIEW-INTEGRATION",
+        "selected": null,
+        "findings": [
+          "1",
+          "2"
+        ],
+        "recurring": []
+      },
+      "summary": "Collect checks the expected branch tip, and finish keeps verify logs local."
+    },
+    "REVIEW-INTEGRATION-2": {
+      "kind": "review",
+      "needs": [
+        "SUITE-TRIM",
+        "VERIFY-ONCE",
+        "SUITE-SPEED",
+        "VERIFY-ONCE-FIX-1",
+        "INTEGRATION-FIX-1"
+      ],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "integration",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T18:50:09+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "override",
+          "tier": "L3",
+          "provenance": {
+            "harness": {
+              "source": "override",
+              "setting": "overrides.REVIEW-INTEGRATION",
+              "by": "cli"
+            },
+            "model": {
+              "source": "global",
+              "setting": "routing.codex.tiers.L3"
+            },
+            "effort": {
+              "source": "global",
+              "setting": "routing.codex.tiers.L3"
+            }
+          },
+          "started": "2026-12-11T18:48:41+01:00",
+          "ended": "2026-12-11T18:49:55+01:00",
+          "tokens": 313138,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": "30fef7e0fc576eb8512d63cba6f1580b6aab575f",
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <result> <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium -s read-only -C <workdir> -o <result> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "read-only requested"
+          }
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 2,
+      "limit": "findings",
+      "since": "2815c9afc5089800fbb2cf8ac5251d6124275517",
+      "summary": "verdict: changes-required",
+      "verdict": "changes-required",
+      "recurring_findings": [
+        {
+          "number": "1",
+          "files": [
+            "skills/shape-and-execute/scripts/sae_lib/reviews.py",
+            "skills/shape-and-execute/scripts/sae_lib/verification.py"
+          ],
+          "earlier": [
+            {
+              "round": 1,
+              "number": "1"
+            },
+            {
+              "round": 1,
+              "number": "2"
+            }
+          ]
+        }
+      ],
+      "accepted": {
+        "reason": "The only finding is let go (beyond Project Stakes, older than this task) and filed as a defect finding for triage.",
+        "at": "2026-12-11T18:50:09+01:00",
+        "by": "cli"
+      }
+    },
+    "GITIGNORE-TESTS": {
+      "kind": "implementation",
+      "needs": [],
+      "difficulty": "easy",
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": null,
+      "status": "done",
+      "merged": true,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T18:54:10+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "low",
+          "source": "override",
+          "tier": "L2",
+          "provenance": {
+            "harness": {
+              "source": "override",
+              "setting": "overrides.GITIGNORE-TESTS",
+              "by": "cli"
+            },
+            "model": {
+              "source": "global",
+              "setting": "routing.codex.tiers.L2"
+            },
+            "effort": {
+              "source": "global",
+              "setting": "routing.codex.tiers.L2"
+            }
+          },
+          "started": "2026-12-11T18:53:14+01:00",
+          "ended": "2026-12-11T18:54:09+01:00",
+          "tokens": 239932,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": "30fef7e0fc576eb8512d63cba6f1580b6aab575f",
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "low",
+            "command": "rm -f <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=low --dangerously-bypass-approvals-and-sandbox -C <workdir> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "bypass requested"
+          }
+        }
+      ],
+      "commits": [
+        "5f1b3f72f4405592c74e841f729a2bf3949f1acc"
+      ],
+      "summary": "Both tests now expect the generated ignore rule for retained verify logs."
+    },
+    "REVIEW-INTEGRATION-3": {
+      "kind": "review",
+      "needs": [
+        "SUITE-TRIM",
+        "VERIFY-ONCE",
+        "SUITE-SPEED",
+        "VERIFY-ONCE-FIX-1",
+        "INTEGRATION-FIX-1",
+        "GITIGNORE-TESTS"
+      ],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "integration",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T18:54:58+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "override",
+          "tier": "L3",
+          "provenance": {
+            "harness": {
+              "source": "override",
+              "setting": "overrides.REVIEW-INTEGRATION",
+              "by": "cli"
+            },
+            "model": {
+              "source": "global",
+              "setting": "routing.codex.tiers.L3"
+            },
+            "effort": {
+              "source": "global",
+              "setting": "routing.codex.tiers.L3"
+            }
+          },
+          "started": "2026-12-11T18:54:14+01:00",
+          "ended": "2026-12-11T18:54:58+01:00",
+          "tokens": 152541,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": "5f1b3f72f4405592c74e841f729a2bf3949f1acc",
+          "launch": {
+            "harness": "codex",
+            "model": "gpt-6.2-sol",
+            "effort": "medium",
+            "command": "rm -f <result> <output> && codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium -s read-only -C <workdir> -o <result> --ephemeral --json <prompt> < /dev/null > <output>",
+            "request": "read-only requested"
+          }
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 3,
+      "limit": "changes",
+      "since": "30fef7e0fc576eb8512d63cba6f1580b6aab575f",
+      "summary": "verdict: pass",
+      "verdict": "pass",
+      "recurring_findings": []
+    }
+  }
+}
