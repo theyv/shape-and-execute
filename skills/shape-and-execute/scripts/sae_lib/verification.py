@@ -7,12 +7,20 @@ import fcntl
 import subprocess
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 from .common import EXIT_OK, EXIT_USAGE, EXIT_VERIFY, emit, fail, iso, write_atomic, write_json, read_json
 from .config import cfg, load_config
 from .gitutil import find_root, run
 from .tasks import Task, as_list, job_meta, open_task, refuse_closed
 from .workspaces import workspace_of
+
+
+class VerifyOutcome(NamedTuple):
+    commands: list[str]
+    failed_command: str | None
+    exit_code: int
+    log: str
 
 
 def verify_commands(task: Task, job_id: str) -> list[str]:
@@ -64,10 +72,10 @@ def reusable_commit(task: Task, job_id: str, workdir: Path, commands: list[str])
     return None
 
 
-def start_verify(task: Task, job_id: str, workdir: Path, commands: list[str]) -> dict:
+def start_verify(task: Task, job_id: str, workdir: Path) -> dict:
     head, clean = worktree_snapshot(task, workdir)
     record = {"head_start": head, "head_end": None, "clean_start": clean, "clean_end": None,
-              "commands": commands, "outcome": "interrupted", "at": iso()}
+              "commands": [], "outcome": "interrupted", "at": iso()}
     # Invalidate any previous pass even if the CLI dies before it can record the outcome.
     write_json(verify_record_path(task, job_id), record)
     return record
@@ -89,23 +97,26 @@ def run_command(command: str, workdir: Path, timeout: int, guard_fd: int) -> tup
     return int(code), output.decode(errors="replace")
 
 
-def run_verify(commands: list[str], workdir: Path, config: dict, guard_fd: int) -> tuple[str | None, int, str]:
+def run_verify(commands: list[str], workdir: Path, config: dict, guard_fd: int) -> VerifyOutcome:
     timeout = cfg(config, "verify.timeout_s")
+    attempted = []
     log = []
     for command in commands:
+        attempted.append(command)
         code, output = run_command(command, workdir, timeout, guard_fd)
         log.append(f"$ {command}\nexit {code}\n{output}")
         if code != 0:
-            return command, code, "\n".join(log)
-    return None, 0, ""
+            return VerifyOutcome(attempted, command, code, "\n".join(log))
+    return VerifyOutcome(attempted, None, 0, "")
 
 
 def finish_verify(task: Task, job_id: str, workdir: Path, record: dict, end: tuple[str | None, bool],
-                  outcome: tuple[str | None, int, str]) -> None:
-    command, code, log = outcome
+                  outcome: VerifyOutcome) -> None:
+    commands, command, code, log = outcome
     if code:
         write_atomic(verify_log_path(task, job_id), f"# verify {iso()} in {workdir}\n\n{log}")
-    record.update(head_end=end[0], clean_end=end[1], outcome="fail" if code else "pass", at=iso())
+    record.update(head_end=end[0], clean_end=end[1], commands=commands,
+                  outcome="fail" if code else "pass", at=iso())
     if code:
         record.update(command=command, exit_code=code)
     write_json(verify_record_path(task, job_id), record)
@@ -129,12 +140,12 @@ def cmd_verify(args) -> int:
                 fail(EXIT_USAGE, f"{job_id} is {job['status']}, not running.")
             config = load_config()
             workdir, _ = workspace_of(current, job_id, config)
-            record = start_verify(current, job_id, workdir, commands)
+            record = start_verify(current, job_id, workdir)
         outcome = run_verify(commands, workdir, config, guard_fd)
         end = worktree_snapshot(current, workdir)
         with open_task(root, task.id) as current:
             finish_verify(current, job_id, workdir, record, end, outcome)
-        command, code, _ = outcome
+        command, code = outcome.failed_command, outcome.exit_code
         data = {"job": job_id, **record}
         if code:
             log = verify_log_path(current, job_id)

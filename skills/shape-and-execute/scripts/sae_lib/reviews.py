@@ -658,10 +658,10 @@ def collect_checked_job(task: Task, job_id: str, meta: dict, config: dict | None
             command, exit_code = None, 0
         else:
             verify_config = config if config is not None else load_config()
-            record = start_verify(task, job_id, workdir, commands)
+            record = start_verify(task, job_id, workdir)
             outcome = run_verify(commands, workdir, verify_config, guard_fd)
             finish_verify(task, job_id, workdir, record, worktree_snapshot(task, workdir), outcome)
-            command, exit_code, _ = outcome
+            command, exit_code = outcome.failed_command, outcome.exit_code
         if exit_code:
             count = 1 + sum(1 for e in task.events() if e["type"] == "job.verify_failed" and e.get("job") == job_id)
             task.event("job.verify_failed", job=job_id, command=command, exit_code=exit_code, count=count)

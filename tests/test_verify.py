@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shlex
 import signal
 import subprocess
@@ -102,10 +103,11 @@ class VerifyTests(SaeTestCase):
         sb = self.sandbox(git=False)
         calls = self.tmp / "calls"
         allow = self.tmp / "allow"
-        task = self.start(sb, {"EMPTY": [], "CHECK": [
+        commands = [
             f"echo first >> {shlex.quote(str(calls))}; test -f {shlex.quote(str(allow))}",
             f"echo second >> {shlex.quote(str(calls))}",
-        ]})
+        ]
+        task = self.start(sb, {"EMPTY": [], "CHECK": commands})
         sb.sae("dispatch", task, "EMPTY")
         self.assertIn("no verify commands", sb.sae("verify", task, "EMPTY").stdout)
         sb.sae("dispatch", task, "CHECK")
@@ -116,8 +118,10 @@ class VerifyTests(SaeTestCase):
         log = (sb.task_dir(task) / "jobs" / "CHECK.verify.log").read_text()
         self.assertIn("exit 1", log)
         self.assertEqual(calls.read_text().splitlines(), ["first"])
+        self.assertEqual(self.record(sb, task, "CHECK")["commands"], commands[:1])
         self.assertFalse(any(e["type"] == "job.verify_failed" for e in sb.events(task)))
         self.assertIn("Verify failed (1 of", sb.sae("collect", task, "CHECK", code=5).stdout)
+        self.assertEqual(self.record(sb, task, "CHECK")["commands"], commands[:1])
         resumed = sb.json("dispatch", task, "CHECK", "--resume", "--reason", "verify-failed")
         self.assertIn(f" verify {task} CHECK", resumed["prompt"])
         allow.touch()
@@ -126,6 +130,22 @@ class VerifyTests(SaeTestCase):
         self.assertIsNone(self.record(sb, task, "CHECK")["head_end"])
         sb.sae("collect", task, "CHECK")
         self.assertEqual(calls.read_text().splitlines(), ["first", "first", "first", "second", "first", "second"])
+
+    def test_verify_times_out_if_child_keeps_output_open_after_shell_exits(self):
+        sb = self.sandbox()
+        config = json.loads(sb.config.read_text())
+        config["verify"]["timeout_s"] = 1
+        sb.config.write_text(json.dumps(config))
+        task = self.start(sb, {"CHECK": ["sleep 2 &"]})
+        sb.sae("dispatch", task, "CHECK")
+        self.result(sb, task, "CHECK")
+        for action in ("verify", "collect"):
+            with self.subTest(action=action):
+                failed = sb.sae(action, task, "CHECK", code=5)
+                self.assertIn("exit 124", failed.stdout)
+                log = sb.task_dir(task) / "jobs" / "CHECK.verify.log"
+                self.assertIn("timeout after 1 s", log.read_text())
+                self.assertEqual(self.record(sb, task, "CHECK")["outcome"], "fail")
 
     def wait_for(self, condition):
         until = time.monotonic() + 8
@@ -148,10 +168,10 @@ class VerifyTests(SaeTestCase):
             "pids = Path(sys.argv[2])",
             "if Path(sys.argv[1]).exists():",
             "    child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])",
-            "    pids.write_text(f'{os.getpid()} {child.pid}\\n')",
+            "    pids.write_text(f'{os.getppid()} {os.getpid()} {child.pid}\\n')",
             "    time.sleep(60)",
             "elif pids.exists():",
-            "    for pid in pids.read_text().split():",
+            "    for pid in pids.read_text().split()[1:]:",
             "        status = subprocess.run(['ps', '-o', 'stat=', '-p', pid], capture_output=True, text=True)",
             "        if status.returncode == 0 and not status.stdout.lstrip().startswith('Z'):",
             "            sys.exit('previous command group is still active')",
@@ -170,11 +190,13 @@ class VerifyTests(SaeTestCase):
                 launch = [sys.executable, str(SAE), action, task, "LONG"]
                 if action == "collect":
                     launch.append("--reverify")
+                retry = None
                 with subprocess.Popen(launch, cwd=sb.repo, env=sb.env,
-                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE) as verifier:
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as verifier:
+                    paused = None
                     try:
                         self.wait_for(lambda: pids.exists() and pids.read_text().endswith("\n"))
-                        group = [int(pid) for pid in pids.read_text().split()]
+                        supervisor, *group = map(int, pids.read_text().split())
                         self.assertTrue(all(self.running(pid) for pid in group))
                         self.assertEqual(self.record(sb, task, "LONG")["outcome"], "interrupted")
                         self.assertIn("a verify run is active", sb.sae("verify", task, "LONG", code=1).stderr)
@@ -183,21 +205,29 @@ class VerifyTests(SaeTestCase):
                             sb.sae("verify", task, "OTHER")
                             sb.sae("log", task, "decision", "Progress during verify", "--class", "routine")
                         block.unlink()
+                        if sig == signal.SIGKILL:
+                            # Keep the command group alive across CLI death until the retry checks the lock.
+                            os.kill(supervisor, signal.SIGSTOP)
+                            paused = supervisor
                         verifier.send_signal(sig)
-                        verifier.communicate(timeout=8)
-                        retry = subprocess.run([sys.executable, str(SAE), "verify", task, "LONG"], cwd=sb.repo,
-                                               env=sb.env, capture_output=True, text=True, timeout=8)
-                        if retry.returncode == 1:
-                            self.assertIn("a verify run is active", retry.stderr)
-                            self.wait_for(lambda: not any(self.running(pid) for pid in group))
-                            sb.sae("verify", task, "LONG")
-                        else:
-                            self.assertEqual(retry.returncode, 0, retry.stderr)
-                            self.assertFalse(any(self.running(pid) for pid in group))
+                        verifier.wait(timeout=8)
+                        if paused is not None:
+                            self.assertEqual(verifier.returncode, -signal.SIGKILL)
+                            self.assertTrue(all(self.running(pid) for pid in group))
+                            retry = subprocess.run([sys.executable, str(SAE), "verify", task, "LONG"],
+                                                   cwd=sb.repo, env=sb.env, capture_output=True,
+                                                   text=True, timeout=8)
                     finally:
                         if verifier.poll() is None:
                             verifier.kill()
+                        if paused is not None:
+                            os.kill(paused, signal.SIGCONT)
+                self.wait_for(lambda: not any(self.running(pid) for pid in [supervisor, *group]))
+                sb.sae("verify", task, "LONG")
                 pids.unlink()
+                if retry is not None:
+                    self.assertEqual(retry.returncode, 1, retry.stdout + retry.stderr)
+                    self.assertIn("a verify run is active", retry.stderr)
 
         config = json.loads(sb.config.read_text())
         config["verify"]["timeout_s"] = 1
@@ -206,7 +236,7 @@ class VerifyTests(SaeTestCase):
         failed = sb.sae("verify", task, "LONG", code=5)
         self.assertIn("exit 124", failed.stdout)
         self.assertIn("timeout after 1 s", (sb.task_dir(task) / "jobs" / "LONG.verify.log").read_text())
-        group = [int(pid) for pid in pids.read_text().split()]
+        group = [int(pid) for pid in pids.read_text().split()[1:]]
         self.wait_for(lambda: not any(self.running(pid) for pid in group))
         block.unlink()
         self.assertIn("verify passed", sb.sae("verify", task, "LONG").stdout)
