@@ -646,10 +646,10 @@ def commit_task_record(task: Task, moved: list[tuple[str, str, bool]], out: list
         # A git mv of an earlier record can already have staged a log at its new path.
         git(root, "rm", "--cached", "--force", "--ignore-unmatch", "--",
             *(f":(literal){log}" for log in log_paths))
-    exclude = [f":(exclude,literal){log}" for log in log_paths]
-    git(root, "add", "--", *paths, *exclude)
+    exclude = f":(exclude,glob).tasks{VERIFY_LOG_IGNORE}"
+    git(root, "add", "--", *paths, exclude)
     paths += [old for old, _, in_git in moved if in_git]  # an untracked old path is unknown to git
-    paths += exclude
+    paths.append(exclude)
     staged = git(root, "diff", "--cached", "--name-only", "--", *paths)
     if not staged:
         return
