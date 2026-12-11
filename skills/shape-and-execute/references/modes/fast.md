@@ -53,7 +53,9 @@ entry, relay the entry message that `sae` prints (step 1). Models:
    `sae new "<short title>" --from <file> --fast`. A task that exists (the owner accepted your
    proposal in shape.md): `sae set <task> lane=fast`. Either way the review points become
    `integration` only. Relay the entry message that the command prints, as prose. Skip the
-   steps below that shape.md already did.
+   steps below that shape.md already did. The switch removes a spec or plan review not yet
+   dispatched; one that ran or runs stays: collect it as usual and bring its findings to the
+   one stop.
 2. Give the owner the viewer link that `sae new` prints. When it prints a start command
    instead, give that command for their own terminal; in Codex, also suggest `--yolo`.
 3. Write `intent.md` from the note: every detail, no filler, the template sections that have
@@ -93,7 +95,8 @@ and "Outputs" yourself, with these changes:
 - no `plan.md` for one or two jobs; a `brief.md` only when the jobs share something;
 - no `--review` flag while job reviews are off.
 
-`sae check <task>` until it reports no errors. When a decision of this task would be undone or
+`sae check <task>` until it reports no errors: in the fast lane it checks the spec and the jobs
+together, as the one-stop approval will. When a decision of this task would be undone or
 proposed again without a record, draft one: `sae adr new <task> "<title>" --type
 architecture|business --applies-to <paths>`, then write the draft at the printed path.
 
@@ -128,8 +131,9 @@ alters what the owner saw, show the revised summary and ask again. Then:
   `plan` is off; `sae approve <task> spec` only when the spec is not approved; `sae check
   <task>` (`REVIEW-PLAN` is due), `sae next <task>` (show the card and continue), run
   `REVIEW-PLAN` (above). Check each finding against the spec and the code, and fix the jobs
-  yourself for those that hold. Bring disputed ones to the owner with your view; log each
-  outcome with `sae log <task> decision "<finding>: <outcome>" --by human`. Then
+  yourself for those that hold. One that holds and changes a requirement: update `intent.md`,
+  `specs.md` and the jobs, show the revised summary and ask again first. Bring disputed ones to
+  the owner with your view; log each outcome with `sae log <task> decision "<finding>: <outcome>" --by human`. Then
   `sae approve <task> plan` and step 7 from its second item.
 
 ## 7. Approve and start

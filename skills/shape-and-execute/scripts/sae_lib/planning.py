@@ -73,6 +73,21 @@ def switch_lane(task: Task, new: dict, value: str) -> None:
     new["lane"] = value
 
 
+def retire_gate_reviews(task: Task, points: list[str]) -> list[str]:
+    """On entering the fast lane ([LANE-REVIEW-POINTS]): removes each spec or plan review whose
+    point is now off and that was never dispatched, so it cannot block the approval. A review that
+    ran or runs stays, with its record: the orchestrator collects it and brings it to the one stop."""
+    removed = [i for i, j in task.jobs.items()
+               if j["kind"] == "review" and j.get("target") in ("spec", "plan") and j["target"] not in points
+               and j["status"] == "pending" and not j["attempts"]
+               and not any(i in other["needs"] for other in task.jobs.values())]
+    for job_id in removed:
+        job = task.jobs.pop(job_id)
+        task.event("job.removed", job=job_id, kind=job["kind"], reason="the fast lane turned its review point off",
+                   by="sae")
+    return removed
+
+
 def cmd_set(args) -> int:
     root, _ = find_root()
     with open_task(root, args.task) as task:
@@ -122,9 +137,12 @@ def cmd_set(args) -> int:
         if changes:
             task.write_settings(new)
             task.event("settings.changed", changes=changes, by=changed_by())
+        retired = retire_gate_reviews(task, new["review"]["points"]) if entered_fast else []
         card = settings_card(new, task.info.get("orchestrator_harness"),
                              title="Settings" if changes else "Settings (unchanged)")
-        data = {"settings": new, "changes": changes}
+        data = {"settings": new, "changes": changes, "removed": retired}
+        if retired:
+            card += f"\nRemoved {', '.join(retired)}: not dispatched, and its review point is now off."
         if entered_fast:
             data["entry_message"] = fast_lane_entry_message(task.id, new["review"]["points"])
             card += f"\n{data['entry_message']}"
@@ -223,7 +241,10 @@ def cmd_check(args) -> int:
     with open_task(root, args.task, write=False) as task:  # [READ-ONLY-COMMANDS]
         if task.phase in ("done", "abandoned"):
             fail(EXIT_USAGE, f"The task is {task.phase}.")
-        errors, warnings, due = run_check(task, write=False)
+        # the fast lane approves spec and plan together: its check in shaping covers the jobs too
+        fast_jobs = task.phase == "shaping" and lane_of(task.settings) == "fast" and any(
+            not is_generated(i, j) and j["kind"] not in ("planning", "research") for i, j in task.jobs.items())
+        errors, warnings, due = run_check(task, write=False, plan_too=fast_jobs)
         text = check_text(errors, warnings, due, task.id) or "Check passed: no errors, no warnings."
         if errors:
             text += f"\n{len(errors)} error(s)."

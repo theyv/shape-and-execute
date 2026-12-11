@@ -193,6 +193,37 @@ class LaneReviewPointsTests(SaeTestCase):
         self.assertEqual(state["task"]["phase"], "planning")
         self.assertEqual(settings(sb, task)["review"]["points"], DEFAULT_POINTS)
 
+    def test_a_switch_removes_a_pending_spec_review_and_the_pair_then_passes(self):
+        sb = self.sandbox(points=DEFAULT_POINTS)
+        task = new_task(sb, "leftover", jobs=("A",))
+        sb.sae("approve", "leftover", "spec", code=3)  # the full flow adds REVIEW-SPEC
+        self.assertEqual(sb.state(task)["jobs"]["REVIEW-SPEC"]["status"], "pending")
+        out = sb.sae("set", "leftover", "lane=fast").stdout
+        self.assertIn("Removed REVIEW-SPEC", out)
+        self.assertNotIn("REVIEW-SPEC", sb.state(task)["jobs"])
+        self.assertIn("job.removed", [e["type"] for e in sb.events(task)])
+        sb.sae("approve", "leftover", "spec", "plan")
+        self.assertEqual(approval_events(sb, task), ["spec.approved", "plan.approved"])
+
+    def test_a_switch_keeps_a_dispatched_spec_review(self):
+        sb = self.sandbox(points=DEFAULT_POINTS)
+        task = new_task(sb, "ran", jobs=("A",))
+        sb.sae("dispatch", "ran", "REVIEW-SPEC")
+        self.assertNotIn("Removed", sb.sae("set", "ran", "lane=fast").stdout)
+        self.assertEqual(sb.state(task)["jobs"]["REVIEW-SPEC"]["status"], "running")
+        self.assertIn("REVIEW-SPEC is running", sb.sae("approve", "ran", "spec", "plan", code=3).stderr)
+
+    def test_a_switch_in_planning_removes_a_pending_plan_review(self):
+        sb = self.sandbox(points=DEFAULT_POINTS)
+        task = new_task(sb, "planleft", jobs=("A",))
+        sb.sae("set", "planleft", "review=plan,integration")
+        sb.sae("approve", "planleft", "spec")
+        sb.sae("approve", "planleft", "plan", code=3)  # adds REVIEW-PLAN
+        self.assertIn("REVIEW-PLAN", sb.state(task)["jobs"])
+        self.assertEqual(sb.json("set", "planleft", "lane=fast")["removed"], ["REVIEW-PLAN"])
+        sb.sae("approve", "planleft", "plan")
+        self.assertIn("plan", sb.state(task)["task"]["approvals"])
+
     def test_help_names_the_lane(self):
         sb = self.sandbox()
         self.assertIn("lane (fast|full", sb.sae("set", "--help").stdout)
@@ -332,6 +363,8 @@ class ApproveBothTests(ReviewFlowCase):
         task = new_task(sb, "unknownreq", "--fast", jobs=())
         sb.sae("job", "add", "unknownreq", "A", "--kind", "implementation")
         sb.job_file(task, "A", covers=["TEST-REQ", "NO-SUCH-REQ"])
+        # the read-only check before the one stop shows the same error ([FAST-MODE-FILE])
+        self.assertIn("A: covers [NO-SUCH-REQ], which does not exist", sb.sae("check", "unknownreq", code=3).stdout)
         proc = sb.sae("approve", "unknownreq", "spec", "plan", code=3)
         self.assertIn("A: covers [NO-SUCH-REQ], which does not exist", proc.stderr)
         self.assert_nothing_approved(sb, task)
