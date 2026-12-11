@@ -27,7 +27,7 @@ lane is → what it skips and what it keeps → why now → how to change your m
 > ⚡ **This looks like a fast-lane task.**
 > The fast lane is a short path for simple changes:
 > - **skips:** a separate planner, spec, plan and job reviews, and several approvals;
-> - **keeps:** a spec with requirements, jobs in separate worktrees, a final review of the whole
+> - **keeps:** a spec with requirements, a fresh worker per job, a final review of the whole
 >   change, and the decision trail in the task files;
 > - **one stop:** I show a short plain-words summary; your "ok" starts execution. I also ask
 >   then whether you want a review before the start.
@@ -36,7 +36,8 @@ lane is → what it skips and what it keeps → why now → how to change your m
 > open decision or risky area. **Shall we take the fast lane?** (The full flow is fine too.)
 
 > ⚡ **Fast lane on.** I write a short spec and the jobs, then one stop with a summary. If
-> something bigger shows up, I stop and propose the full flow. You can switch at any time too.
+> something bigger shows up, I stop and propose the full flow. You can switch lanes until
+> the plan is approved.
 
 > ⚠️ **I propose to leave the fast lane.**
 > Research shows that the jobs depend on each other: both use a new `settings.json` format that
@@ -69,14 +70,16 @@ lane is → what it skips and what it keeps → why now → how to change your m
 
 A resumed session: `sae status <task>`, then continue at the first step not done.
 
+**Run an agent job** (research, `REVIEW-SPEC`, `REVIEW-PLAN`): `sae dispatch <task> <ID>`, then
+spawn a subagent with the printed PROMPT, MODEL and EFFORT; when it prints a COMMAND instead,
+run it as printed, in the background. When it returns: `sae collect <task> <ID>` (with
+`--tokens`, `--duration-s`, `--agent-ref` when your harness reports them).
+
 ## 2. Research (only when the owner agrees)
 
 One job per distinct unknown: `sae job add <task> <TOPIC-ID> --kind research --difficulty
 mechanical|easy|normal|hard`; fill `jobs/<TOPIC-ID>.md` (questions, what is known, limits).
-`sae next <task>` prints the next-step card: show it and continue. For each job
-`sae dispatch <task> <TOPIC-ID>`, spawn a subagent with the printed prompt, model and effort
-(a COMMAND: follow it), then `sae collect <task> <TOPIC-ID>` (with `--tokens`, `--duration-s`,
-`--agent-ref` when your harness reports them).
+`sae next <task>` prints the next-step card: show it and continue. Run each job (above).
 
 ## 3. Spec
 
@@ -98,13 +101,13 @@ architecture|business --applies-to <paths>`, then write the draft at the printed
 
 ## 5. Review points the owner set
 
-Read the review points in the settings card (`sae status <task>`). The defaults above assume
-`integration` only.
+Read the review points and the approvals in the settings card (`sae status <task>`). The
+defaults above assume `integration` only. Run only reviews not yet collected.
 
-- `spec` on: `sae check <task>` makes `REVIEW-SPEC` due. `sae next <task>`: show the card and
-  continue. `sae dispatch <task> REVIEW-SPEC`, spawn, collect. Handle its findings as
-  [shape.md](shape.md) "6. Spec review" does, at the one stop.
-- `plan` on: take the "yes" path at the one stop without asking the question.
+- `spec` on and the spec not approved: `sae check <task>` makes `REVIEW-SPEC` due.
+  `sae next <task>`: show the card and continue. Run `REVIEW-SPEC` (above); bring its findings
+  to the one stop with your view on each.
+- `plan` on: the one stop asks no review question; the owner's "ok" takes the review path.
 
 ## 6. The one stop
 
@@ -117,23 +120,27 @@ One message, then wait for the owner:
 - without git: the `git init` offer, worded as [execute.md](execute.md) "Start" step 4 says;
 - while the `plan` review point is off, one question: "A review before the start?"
 
-Changes: apply them, show what changed, ask again. Then:
+Changes, and spec-review findings the owner accepts: update `intent.md`, `specs.md` and every
+job they affect (a requirement can change and keep its ID), then `sae check <task>`. When this
+alters what the owner saw, show the revised summary and ask again. Then:
 
-- **"ok" or "no":** go to step 7 at once.
-- **"yes":** one review, the plan review, which sees the spec and the jobs together.
-  `sae set <task> review=<current points>,plan`, `sae approve <task> spec`, `sae check <task>`
-  (`REVIEW-PLAN` is due), `sae next <task>` (show the card and continue),
-  `sae dispatch <task> REVIEW-PLAN`, spawn, collect. Check each finding against the spec and
-  the code, and fix the jobs yourself for those that hold. Bring disputed ones to the owner
-  with your view; log each outcome with `sae log <task> decision "<finding>: <outcome>" --by
-  human`. Then `sae approve <task> plan` and step 7 from its second item.
+- **"ok" or "no", `plan` review point off:** go to step 7 at once.
+- **"yes", or "ok" with the `plan` review point on:** one review, the plan review, which sees
+  the spec and the jobs together. `sae set <task> review=<current points>,plan` only when
+  `plan` is off; `sae approve <task> spec` only when the spec is not approved; `sae check
+  <task>` (`REVIEW-PLAN` is due), `sae next <task>` (show the card and continue), run
+  `REVIEW-PLAN` (above). Check each finding against the spec and the code, and fix the jobs
+  yourself for those that hold. Bring disputed ones to the owner with your view; log each
+  outcome with `sae log <task> decision "<finding>: <outcome>" --by human`. Then
+  `sae approve <task> plan` and step 7 from its second item.
 
 ## 7. Approve and start
 
 Nothing here waits for the owner: their "ok" covered it.
 
-1. `sae approve <task> spec plan`, only while the `plan` review point is off. Exit 3: fix what
-   it names; when that changes what the owner saw, stop again.
+1. The spec not approved: `sae approve <task> spec plan`. Already approved (phase `planning`):
+   `sae approve <task> plan`. Exit 3: fix what it names; when that changes what the owner saw,
+   stop again.
 2. Load [interaction-modes.md](../interaction-modes.md): decision classes, the mode table and
    the hard stops.
 3. `sae start <task>` (add `--harness claude|codex` when this session runs in the other

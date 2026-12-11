@@ -30,9 +30,9 @@ When the user names an existing task, run `sae status <task>` first.
 
 | The user wants | Load |
 |---|---|
-| a new task (a note or a backlog item), or to continue a task in phase `shaping` | [references/modes/shape.md](references/modes/shape.md) — intake, research, grilling, spec, spec review, spec approval |
-| the fast lane for a new task, or to continue a task with `lane=fast` (settings card) in phase `shaping`, or `planning` before plan approval | [references/modes/fast.md](references/modes/fast.md) — criteria, intake, short spec, inline jobs, the one stop, start |
-| to continue a task in phase `planning` | [references/modes/plan.md](references/modes/plan.md) — planner, plan review, plan gate, decision-record drafts, hand-off |
+| a new task (a note or a backlog item) without the fast lane, or to continue a task in phase `shaping` that is not `lane=fast` | [references/modes/shape.md](references/modes/shape.md) — intake, research, grilling, spec, spec review, spec approval |
+| the fast lane for a new task, or to continue a task with `lane=fast` (settings card) before plan approval | [references/modes/fast.md](references/modes/fast.md) — criteria, intake, short spec, inline jobs, the one stop, start |
+| to continue a task in phase `planning`, not `lane=fast`, before plan approval | [references/modes/plan.md](references/modes/plan.md) — planner, plan review, plan gate, decision-record drafts, hand-off |
 | to execute a task (plan approved, or phase `executing`) | [references/modes/execute.md](references/modes/execute.md) — task worktree, orchestration loop, holds, decisions, finish |
 | setup or model changes, or `sae` exited with code 2 | [references/modes/setup.md](references/modes/setup.md) — model lists, routing tables, harness permissions, repo profile |
 | to review findings or decision-record drafts | [references/modes/triage.md](references/modes/triage.md) — picks one of the two queues |

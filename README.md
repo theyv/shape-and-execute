@@ -56,7 +56,7 @@ For a small change, take the **fast lane**: ask for it (for example "fast lane, 
 accept it when the agent proposes it. The agent writes a short spec and the jobs itself, then
 stops once with a plain-words summary; your "ok" approves both and starts execution. It skips the
 planner, the spec, plan and job reviews, and the extra approvals. It keeps the spec, a fresh
-worker per job in its own worktree, the final review of the whole change and the task record.
+worker per job, the final review of the whole change and the task record.
 At the stop you can still ask for a review first. When the task turns out bigger, the agent
 proposes the full flow; it never switches lanes alone. In `sae`: `sae new "<title>" --fast`, or
 `sae set <task> lane=fast|full` before the plan is approved.
