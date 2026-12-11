@@ -1,0 +1,707 @@
+{
+  "schema": 1,
+  "task": {
+    "id": "2026-12-11-1258--fix-jobs-inherit-the-model-family-of-the",
+    "title": "Fix jobs inherit the model family of the job they fix",
+    "created": "2026-12-11T12:58:47+01:00",
+    "author": "theyv",
+    "phase": "done",
+    "git": true,
+    "layout": "chain",
+    "orchestrator_harness": "codex",
+    "branch": "task/2026-12-11-1258--fix-jobs-inherit-the-model-family-of-the",
+    "base": {
+      "branch": "main",
+      "commit": "c7a3a01"
+    },
+    "home": "~/Documents/fn-local/shape-and-execute",
+    "approvals": {
+      "spec": {
+        "at": "2026-12-11T13:20:32+01:00",
+        "by": "theyv"
+      },
+      "plan": {
+        "at": "2026-12-11T13:31:28+01:00",
+        "by": "theyv"
+      }
+    },
+    "settings_seen": {
+      "schema": 1,
+      "interaction": "auto",
+      "levels": {
+        "research": "balanced",
+        "planning": "balanced",
+        "execution": "balanced",
+        "review": "balanced"
+      },
+      "review": {
+        "points": [
+          "spec",
+          "plan",
+          "selected-jobs",
+          "integration"
+        ],
+        "provider": "codex"
+      },
+      "max_verify_failures": 3,
+      "max_review_rounds": 3
+    },
+    "last_change": "2026-12-11T15:59:09+01:00",
+    "last_card": {
+      "at": "2026-12-11T15:07:54+01:00",
+      "phase": "executing",
+      "jobs": [
+        "REVIEW-INTEGRATION-2"
+      ],
+      "settings": {
+        "interaction": "auto",
+        "levels.research": "balanced",
+        "levels.planning": "balanced",
+        "levels.execution": "balanced",
+        "levels.review": "balanced",
+        "review.points": [
+          "spec",
+          "plan",
+          "selected-jobs",
+          "integration"
+        ],
+        "review.provider": "codex",
+        "max_verify_failures": 3,
+        "max_review_rounds": 3,
+        "task_difficulty": "normal",
+        "ask_signal": "on (mode default)",
+        "routing claude research balanced mechanical": "sonnet · medium",
+        "routing claude research balanced easy": "opus · medium",
+        "routing claude research balanced normal": "sonnet · high",
+        "routing claude research balanced hard": "opus · low",
+        "routing claude planning balanced normal": "opus · high",
+        "routing claude planning balanced hard": "opus · xhigh",
+        "routing claude execution balanced mechanical": "sonnet · high",
+        "routing claude execution balanced easy": "opus · medium",
+        "routing claude execution balanced normal": "opus · medium",
+        "routing claude execution balanced hard": "opus · high",
+        "routing claude review balanced normal": "opus · medium",
+        "routing claude review balanced hard": "opus · high",
+        "tier codex L1": "luna · xhigh",
+        "routing codex research balanced mechanical": "tier L1",
+        "tier codex L2": "sol · low",
+        "routing codex research balanced easy": "tier L2",
+        "tier codex L3": "sol · medium",
+        "routing codex research balanced normal": "tier L3",
+        "tier codex L4": "sol · high",
+        "routing codex research balanced hard": "tier L4",
+        "routing codex planning balanced normal": "tier L4",
+        "routing codex planning balanced hard": "tier L4",
+        "routing codex execution balanced mechanical": "tier L2",
+        "routing codex execution balanced easy": "tier L2",
+        "routing codex execution balanced normal": "tier L3",
+        "routing codex execution balanced hard": "tier L4",
+        "routing codex review balanced normal": "tier L3",
+        "routing codex review balanced hard": "tier L4",
+        "override REVIEW-INTEGRATION": "claude · opus · high",
+        "review flag FIX-ROUTING": "on",
+        "review flag FIX-VIEWER": "off",
+        "review flag FIX-ROUTING-FIX-1": "off",
+        "review flag FILTER-FIX-RULE": "on"
+      }
+    },
+    "overrides": {
+      "REVIEW-INTEGRATION": {
+        "harness": "claude",
+        "model": "opus",
+        "effort": "high",
+        "at": "2026-12-11T13:25:21+01:00"
+      }
+    },
+    "worktree": "~/Library/Caches/shape-and-execute/worktrees/shape-and-execute-3f2d3e60/2026-12-11-1258--fix-jobs-inherit-the-model-family-of-the/task",
+    "holds": {}
+  },
+  "jobs": {
+    "REVIEW-SPEC": {
+      "kind": "review",
+      "needs": [],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "spec",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T13:08:28+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "global",
+          "tier": "L3",
+          "started": "2026-12-11T13:06:00+01:00",
+          "ended": "2026-12-11T13:08:28+01:00",
+          "tokens": null,
+          "duration_s": null,
+          "agent_ref": "/root/review_spec",
+          "reason": null,
+          "head": null
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 1,
+      "summary": "verdict: changes-required",
+      "verdict": "changes-required"
+    },
+    "PLAN": {
+      "kind": "planning",
+      "needs": [],
+      "difficulty": "normal",
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": null,
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T13:29:25+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "high",
+          "source": "global",
+          "tier": "L4",
+          "started": "2026-12-11T13:21:10+01:00",
+          "ended": "2026-12-11T13:24:10+01:00",
+          "tokens": null,
+          "duration_s": null,
+          "agent_ref": "/root/planner",
+          "reason": null,
+          "head": null
+        },
+        {
+          "n": 2,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "high",
+          "source": "global",
+          "tier": "L4",
+          "started": "2026-12-11T13:27:26+01:00",
+          "ended": "2026-12-11T13:29:25+01:00",
+          "tokens": null,
+          "duration_s": null,
+          "agent_ref": "/root/planner",
+          "reason": "plan review: changes required",
+          "head": null
+        }
+      ],
+      "commits": [],
+      "summary": "Reviewed routing foundation and viewer integration, then register the owner walkthrough after integration review and run final validation."
+    },
+    "FIX-ROUTING": {
+      "kind": "implementation",
+      "needs": [],
+      "difficulty": "hard",
+      "review": true,
+      "final": false,
+      "fix_of": null,
+      "target": null,
+      "status": "done",
+      "merged": true,
+      "review_rounds": 1,
+      "last_change": "2026-12-11T14:34:15+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "high",
+          "source": "global",
+          "tier": "L4",
+          "started": "2026-12-11T13:34:10+01:00",
+          "ended": "2026-12-11T13:56:48+01:00",
+          "tokens": null,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": "c7a3a01f218107c64d58c0dfb1e12e550f126841"
+        }
+      ],
+      "commits": [
+        "454d9c043c0ab166e30bf75db389aef5ac191c1b",
+        "f84c971e16042379f6c0a75be1b1cbfa2719021e"
+      ],
+      "summary": "Resolve fix harnesses from writer history and saved rules, and record routing provenance."
+    },
+    "FIX-VIEWER": {
+      "kind": "implementation",
+      "needs": [
+        "FIX-ROUTING",
+        "FIX-ROUTING-FIX-1"
+      ],
+      "difficulty": "normal",
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": null,
+      "status": "done",
+      "merged": true,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T14:52:03+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "global",
+          "tier": "L3",
+          "started": "2026-12-11T14:34:23+01:00",
+          "ended": "2026-12-11T14:48:46+01:00",
+          "tokens": null,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": "298883b4abe346c9a13e3248246fd9ef6b5363c4"
+        }
+      ],
+      "commits": [
+        "1ee5228a6088ed2a0632b479c7509dc16ed3d4ad"
+      ],
+      "summary": "Add Fix provider settings and shared writer fix rules to the viewer."
+    },
+    "VALIDATE": {
+      "kind": "validation",
+      "needs": [
+        "FIX-VIEWER",
+        "REVIEW-INTEGRATION-2"
+      ],
+      "difficulty": "mechanical",
+      "review": false,
+      "final": true,
+      "fix_of": null,
+      "target": null,
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T15:31:27+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "low",
+          "source": "global",
+          "tier": "L2",
+          "started": "2026-12-11T15:11:18+01:00",
+          "ended": "2026-12-11T15:31:27+01:00",
+          "tokens": null,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": null
+        }
+      ],
+      "commits": [],
+      "generated_needs": [
+        "REVIEW-INTEGRATION-2"
+      ],
+      "summary": "Integrated routing and viewer checks passed. The owner skipped the manual walkthrough."
+    },
+    "REVIEW-PLAN": {
+      "kind": "review",
+      "needs": [],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "plan",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T13:27:24+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "global",
+          "tier": "L3",
+          "started": "2026-12-11T13:25:35+01:00",
+          "ended": "2026-12-11T13:27:24+01:00",
+          "tokens": null,
+          "duration_s": null,
+          "agent_ref": "/root/review_plan",
+          "reason": null,
+          "head": null
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 1,
+      "summary": "verdict: changes-required",
+      "verdict": "changes-required"
+    },
+    "REVIEW-FIX-ROUTING": {
+      "kind": "review",
+      "needs": [
+        "FIX-ROUTING"
+      ],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "FIX-ROUTING",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T14:09:04+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "high",
+          "source": "global",
+          "tier": "L4",
+          "started": "2026-12-11T14:02:47+01:00",
+          "ended": "2026-12-11T14:09:04+01:00",
+          "tokens": null,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": null
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 1,
+      "summary": "verdict: changes-required",
+      "verdict": "changes-required"
+    },
+    "FIX-ROUTING-FIX-1": {
+      "kind": "implementation",
+      "needs": [],
+      "difficulty": "normal",
+      "review": false,
+      "final": false,
+      "fix_of": "FIX-ROUTING",
+      "target": null,
+      "status": "done",
+      "merged": true,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T14:34:15+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "global",
+          "tier": "L3",
+          "started": "2026-12-11T14:10:02+01:00",
+          "ended": "2026-12-11T14:21:13+01:00",
+          "tokens": null,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": "f84c971e16042379f6c0a75be1b1cbfa2719021e"
+        }
+      ],
+      "commits": [
+        "298883b4abe346c9a13e3248246fd9ef6b5363c4"
+      ],
+      "summary": "Keep fix routing errors local and record one-off routing exceptions."
+    },
+    "REVIEW-FIX-ROUTING-2": {
+      "kind": "review",
+      "needs": [
+        "FIX-ROUTING",
+        "FIX-ROUTING-FIX-1"
+      ],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "FIX-ROUTING",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T14:34:15+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "high",
+          "source": "global",
+          "tier": "L4",
+          "started": "2026-12-11T14:26:35+01:00",
+          "ended": "2026-12-11T14:34:15+01:00",
+          "tokens": null,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": null
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 2,
+      "summary": "verdict: pass",
+      "verdict": "pass"
+    },
+    "REVIEW-INTEGRATION": {
+      "kind": "review",
+      "needs": [
+        "FIX-ROUTING",
+        "FIX-VIEWER",
+        "FIX-ROUTING-FIX-1"
+      ],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "integration",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T14:55:54+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "claude",
+          "model": "opus",
+          "model_entry": "opus",
+          "effort": "high",
+          "source": "override",
+          "tier": null,
+          "started": "2026-12-11T14:52:13+01:00",
+          "ended": "2026-12-11T14:55:54+01:00",
+          "tokens": 2155770,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": "1ee5228a6088ed2a0632b479c7509dc16ed3d4ad",
+          "launch": {
+            "harness": "claude",
+            "model": "opus",
+            "effort": "high",
+            "command": "cd <workdir> && rm -f <result> <output> && claude -p <prompt> --output-format json --model opus --effort high --permission-mode dontAsk --allowedTools 'Read,Grep,Glob,Bash(git diff *),Bash(git log *),Bash(git show *)' > <output> && python3 -c 'import json, sys; text = json.load(open(sys.argv[1]))['\"'\"'result'\"'\"']; sys.stdout.write(text if text.endswith('\"'\"'\\n'\"'\"') else text + '\"'\"'\\n'\"'\"')' <output> > <result>",
+            "request": "read-only requested"
+          }
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 1,
+      "limit": null,
+      "since": null,
+      "summary": "verdict: pass-with-notes",
+      "verdict": "pass-with-notes"
+    },
+    "FIRST-RUN-WALKTHROUGH": {
+      "kind": "validation",
+      "needs": [
+        "FIX-VIEWER",
+        "REVIEW-INTEGRATION"
+      ],
+      "difficulty": "mechanical",
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": null,
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T15:04:59+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "low",
+          "source": "global",
+          "tier": "L2",
+          "started": "2026-12-11T14:56:38+01:00",
+          "ended": "2026-12-11T15:04:59+01:00",
+          "tokens": null,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": null
+        }
+      ],
+      "commits": [],
+      "summary": "Cancelled by the owner before scenario export. Walkthrough skipped."
+    },
+    "FILTER-FIX-RULE": {
+      "kind": "implementation",
+      "needs": [
+        "FIX-VIEWER",
+        "REVIEW-INTEGRATION"
+      ],
+      "difficulty": "easy",
+      "review": true,
+      "final": false,
+      "fix_of": null,
+      "target": null,
+      "status": "done",
+      "merged": true,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T15:07:45+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "low",
+          "source": "global",
+          "tier": "L2",
+          "started": "2026-12-11T14:58:18+01:00",
+          "ended": "2026-12-11T15:05:00+01:00",
+          "tokens": null,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": "1ee5228a6088ed2a0632b479c7509dc16ed3d4ad"
+        }
+      ],
+      "commits": [
+        "c1e93a4dc9b2850e05e6239bff6996967ea09516"
+      ],
+      "summary": "Writer-rule controls exclude fix jobs and retain individual overrides."
+    },
+    "REVIEW-FILTER-FIX-RULE": {
+      "kind": "review",
+      "needs": [
+        "FILTER-FIX-RULE"
+      ],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "FILTER-FIX-RULE",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T15:07:45+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "global",
+          "tier": "L3",
+          "started": "2026-12-11T15:06:16+01:00",
+          "ended": "2026-12-11T15:07:45+01:00",
+          "tokens": null,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": null
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 1,
+      "summary": "verdict: pass",
+      "verdict": "pass"
+    },
+    "REVIEW-INTEGRATION-2": {
+      "kind": "review",
+      "needs": [
+        "FIX-ROUTING",
+        "FIX-VIEWER",
+        "FIX-ROUTING-FIX-1",
+        "FILTER-FIX-RULE"
+      ],
+      "difficulty": null,
+      "review": false,
+      "final": false,
+      "fix_of": null,
+      "target": "integration",
+      "status": "done",
+      "merged": false,
+      "review_rounds": 0,
+      "last_change": "2026-12-11T15:11:12+01:00",
+      "attempts": [
+        {
+          "n": 1,
+          "harness": "claude",
+          "model": "opus",
+          "model_entry": "opus",
+          "effort": "high",
+          "source": "override",
+          "tier": null,
+          "started": "2026-12-11T15:07:54+01:00",
+          "ended": "2026-12-11T15:09:10+01:00",
+          "tokens": null,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": null,
+          "head": "c1e93a4dc9b2850e05e6239bff6996967ea09516",
+          "launch": {
+            "harness": "claude",
+            "model": "opus",
+            "effort": "high",
+            "command": "cd <workdir> && rm -f <result> <output> && claude -p <prompt> --output-format json --model opus --effort high --permission-mode dontAsk --allowedTools 'Read,Grep,Glob,Bash(git diff *),Bash(git log *),Bash(git show *)' > <output> && python3 -c 'import json, sys; text = json.load(open(sys.argv[1]))['\"'\"'result'\"'\"']; sys.stdout.write(text if text.endswith('\"'\"'\\n'\"'\"') else text + '\"'\"'\\n'\"'\"')' <output> > <result>",
+            "request": "read-only requested"
+          }
+        },
+        {
+          "n": 2,
+          "harness": "codex",
+          "model": "gpt-6.2-sol",
+          "model_entry": "sol",
+          "effort": "medium",
+          "source": "global",
+          "tier": "L3",
+          "started": "2026-12-11T15:09:10+01:00",
+          "ended": "2026-12-11T15:11:12+01:00",
+          "tokens": null,
+          "duration_s": null,
+          "agent_ref": null,
+          "reason": "harness fallback: requested claude · opus · high; provider failed: review result had no valid verdict",
+          "head": "c1e93a4dc9b2850e05e6239bff6996967ea09516",
+          "routing_exception": {
+            "requested": {
+              "harness": "claude",
+              "model": "opus",
+              "effort": "high"
+            },
+            "actual": {
+              "harness": "codex",
+              "model": "gpt-6.2-sol",
+              "effort": "medium"
+            },
+            "reason": "provider failed: review result had no valid verdict"
+          }
+        }
+      ],
+      "commits": [],
+      "generated": true,
+      "round": 2,
+      "limit": "changes",
+      "since": "1ee5228a6088ed2a0632b479c7509dc16ed3d4ad",
+      "summary": "verdict: pass-with-notes",
+      "verdict": "pass-with-notes"
+    }
+  }
+}
