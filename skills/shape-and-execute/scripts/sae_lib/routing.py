@@ -123,13 +123,12 @@ def writer_for_fixes(task: Task, job_id: str) -> str | None:
     job = task.jobs.get(job_id)
     if job is None:
         target = planned_review_target(task, job_id)
-    elif job["kind"] in WRITER_KINDS:
-        return job_id
     elif job["kind"] == "review":
         target = job.get("target")
     else:
-        return None
-    if target not in TASK_TARGETS and task.jobs.get(target, {}).get("kind") in WRITER_KINDS:
+        target = job_id
+    writer = task.jobs.get(target, {})
+    if target not in TASK_TARGETS and writer.get("kind") in WRITER_KINDS and not writer.get("fix_of"):
         return target
     return None
 

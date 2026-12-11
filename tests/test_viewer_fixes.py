@@ -370,6 +370,28 @@ class FixControlsTests(ViewerServerCase, ReviewFlowCase):
             self.assertEqual({k: v for k, v in saved["rule"].items() if k not in ("at", "by")}, expected)
         return out["before"]
 
+    def assert_fix_has_only_direct_override(self, sb, task, fix):
+        data = self.viewer_data("task", task)
+        self.assertNotIn(fix, data["fix_writers"])
+        body = self.controls(task, fix)["before"]
+        self.assertNotIn("Fixes of", body)
+        self.assertIn("Run it on", body)
+        refused = sb.sae("job", "override", task, fix, "--fixes", "--harness", "codex", code=1)
+        self.assertIn("does not name a writer or its job review", refused.stderr)
+        sb.sae("job", "override", task, fix, "--harness", "codex")
+        self.assertEqual(self.viewer_data("task", task)["routing"][fix]["harness"], "codex")
+        sb.sae("job", "override", task, fix, "--clear")
+
+    def test_integration_fix_has_only_direct_override(self):
+        sb = self.sandbox()
+        task = self.integration_task(sb, "fix-controls-integration")
+        self.review(sb, task, task, "REVIEW-INTEGRATION", "integration", "changes-required")
+        sb.sae("job", "add", task, "FIX", "--kind", "implementation",
+               "--fix-of", "REVIEW-INTEGRATION", "--reason", "Review finding")
+        sb.job_file(task, "FIX")
+        self.open_viewer(sb, task)
+        self.assert_fix_has_only_direct_override(sb, task, "FIX")
+
     def test_writer_and_review_share_one_rule_with_independent_optional_pins(self):
         sb = self.sandbox(points=["all-jobs"])
         task = self.planned(sb, "fix-controls", [
@@ -381,7 +403,9 @@ class FixControlsTests(ViewerServerCase, ReviewFlowCase):
         sb.sae("job", "override", task, "WRITER", "--review", "--model", "c-big", "--effort", "high")
         self.open_viewer(sb, task)
         data = self.viewer_data("task", task)
+        self.assertEqual(data["fix_writers"]["WRITER"], "WRITER")
         self.assertEqual(data["fix_writers"]["REVIEW-WRITER"], "WRITER")
+        self.assert_fix_has_only_direct_override(sb, task, "FIX")
         self.assertEqual(data["fix_rules"]["WRITER"]["fallback"]["source"], "orchestrator")
         self.run_writer(sb, task, task, "WRITER")
         data = self.viewer_data("task", task)
