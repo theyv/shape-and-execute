@@ -874,7 +874,8 @@ def settings_card(s: dict, harness: str | None = None, title: str = "Settings") 
     if points:
         rows.append(("review", f"{levels['review']} · {provider_text(s['review']['provider'], harness)}"))
     provider = fix_provider(s)
-    rows.append(("fix provider", "Inherit job" if provider == INHERIT_FIX_PROVIDER else provider))
+    if provider != INHERIT_FIX_PROVIDER:
+        rows.append(("fix provider", provider))
     rows.append(("task difficulty", task_difficulty(s)))
     if s.get("ask_signal"):  # shown when set; unset follows the interaction mode
         rows.append(("ask signal", s["ask_signal"]))

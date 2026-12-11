@@ -568,7 +568,9 @@ class ProjectDefaultsTests(RoutingTestCase):
         config["defaults"]["fix_provider"] = "codex"
         sb.sae("setup", "save", stdin=json.dumps(config))
         sb.new_task("Global", "global")
-        self.assertEqual(sb.json("status", "global")["settings"]["fix_provider"], "codex")
+        global_status = sb.json("status", "global")
+        self.assertEqual(global_status["settings"]["fix_provider"], "codex")
+        self.assertIn("  fix provider     codex", global_status["settings_card"])
         sb.sae("project", "set", "fixer=claude")
         sb.new_task("Project", "project")
         self.assertEqual(sb.json("status", "project")["settings"]["fix_provider"], "claude")
