@@ -57,6 +57,7 @@ from .tasks import (
     CLOSED_PHASES,
     Task,
     TaskCopy,
+    VERIFY_LOG_IGNORE,
     as_list,
     ensure_tasks_folder,
     find_task,
@@ -629,6 +630,12 @@ def commit_task_record(task: Task, moved: list[tuple[str, str, bool]], out: list
     paths = [f".tasks/done/{task.id}"] + [rel(p, root) for p in sourced_items(task)]
     paths += sorted({e["closed"] for e in task.events() if e["type"] == "adr.rejected"
                      and (root / e["closed"]).is_file()})
+    if local_logs:
+        ignore = root / ".tasks" / ".gitignore"
+        rules = read_text(ignore, "")
+        if VERIFY_LOG_IGNORE not in rules.splitlines():
+            separator = "\n" if rules and not rules.endswith("\n") else ""
+            write_atomic(ignore, f"{rules}{separator}{VERIFY_LOG_IGNORE}\n")
     for extra in (".tasks/repo", ".tasks/.gitignore", ".tasks/.gitattributes"):
         if (root / extra).exists():
             paths.append(extra)

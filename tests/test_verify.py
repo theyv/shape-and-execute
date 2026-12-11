@@ -130,6 +130,8 @@ class VerifyTests(SaeTestCase):
         commands = [f"echo diagnostic output; test -f {shlex.quote(str(allow))}"]
         task = self.start(sb, {"STANDALONE": commands, "FALLBACK": commands})
         wt = sb.task_worktree(task)
+        ignore = wt / ".tasks" / ".gitignore"
+        ignore.write_text(".lock\n/local-notes")
         for job in ("STANDALONE", "FALLBACK"):
             sb.sae("dispatch", task, job)
             self.result(sb, task, job)
@@ -148,6 +150,8 @@ class VerifyTests(SaeTestCase):
         sb.sae("finish", task)
         record = f".tasks/done/{task}"
         tree = sb.git("ls-tree", "-r", "--name-only", "HEAD", "--", record, cwd=wt).splitlines()
+        self.assertIn("/local-notes", ignore.read_text().splitlines())
+        self.assertEqual(sb.git("status", "--porcelain", "--", record, cwd=wt), "")
         for path, content in logs.items():
             self.assertNotIn(f"{record}/{path}", tree)
             self.assertEqual((wt / record / path).read_bytes(), content)
