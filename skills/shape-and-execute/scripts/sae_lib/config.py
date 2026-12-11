@@ -554,8 +554,8 @@ def validate_config(data, catalog: list[dict] | None = None) -> list[str]:
     if need(isinstance(defaults, dict), "defaults missing"):
         errors.extend(f"defaults.{e}" for e in settings_errors(defaults_as_settings(defaults)))
         provider = (defaults.get("review") or {}).get("provider") if isinstance(defaults.get("review"), dict) else None
-        errors += provider_model_errors(data, provider, "defaults.review.provider")
-        errors += provider_model_errors(data, defaults.get("fix_provider"), "defaults.fix_provider")
+        errors += provider_configuration_errors(data, provider, "defaults.review.provider")
+        errors += provider_configuration_errors(data, defaults.get("fix_provider"), "defaults.fix_provider")
     projects = data.get("projects", {})
     if need(isinstance(projects, dict), "projects must be an object"):
         for path, entry in projects.items():
@@ -579,9 +579,11 @@ def validate_config(data, catalog: list[dict] | None = None) -> list[str]:
     return errors
 
 
-def provider_model_errors(config: dict, provider, where: str) -> list[str]:
-    if provider in HARNESSES and (not isinstance(config.get("models"), dict) or provider not in config["models"]):
-        return [f"{where} is {provider}, but models.{provider} is missing"]
+def provider_configuration_errors(config: dict, provider, where: str) -> list[str]:
+    if provider in HARNESSES:
+        for section in ("models", "routing"):
+            if not isinstance(config.get(section), dict) or provider not in config[section]:
+                return [f"{where} is {provider}, but {section}.{provider} is missing"]
     return []
 
 
@@ -615,7 +617,7 @@ def project_errors(config: dict, path: str, entry) -> list[str]:
         merged = merge_defaults(config.get("defaults") or {}, defaults)
         errors += [f"{where}.defaults: {e}" for e in settings_errors(defaults_as_settings(merged))]
         if "fix_provider" in defaults:
-            errors += provider_model_errors(config, defaults["fix_provider"], f"{where}.defaults.fix_provider")
+            errors += provider_configuration_errors(config, defaults["fix_provider"], f"{where}.defaults.fix_provider")
     errors += level_routing_errors(config, entry.get("routing"), f"{where}.routing",
                                    routing_layers(config, project=entry))
     return errors

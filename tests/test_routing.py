@@ -482,6 +482,102 @@ class FixRoutingTests(RoutingTestCase):
         self.assertEqual(result["provenance"]["harness"]["source"], "writer-rule")
         self.assertEqual((result["harness"], result["model"], result["effort"]), ("codex", "core", "low"))
 
+    def test_start_keeps_an_incompatible_fix_local(self):
+        sb = self.sandbox()
+        slug = "fix-start"
+        task = sb.new_task(slug, slug)
+        for job, args in (("WRITER", []), ("FIX", ["--fix-of", "WRITER"]), ("OTHER", [])):
+            sb.sae("job", "add", slug, job, "--kind", "implementation", *args)
+            sb.job_file(task, job)
+        sb.sae("job", "override", slug, "WRITER", "--fixes", "--harness", "codex", "--effort", "ultra")
+        sb.sae("set", slug, "routing.codex.execution.balanced.normal=lite:medium")
+        sb.approve_plan(slug)
+
+        original = sb.config.read_text()
+        invalid = json.loads(original)
+        del invalid["routing"]["codex"]
+        sb.config.write_text(json.dumps(invalid))
+        self.assertIn("routing.codex missing", sb.sae("start", slug, code=2).stderr)
+        self.assertEqual(sb.state(task)["task"]["phase"], "planning")
+        self.assertFalse(any(sb.worktrees.iterdir()))
+        sb.config.write_text(original)
+
+        started = sb.sae("start", slug).stdout
+        fix = self.ready(sb, slug, "FIX")
+        self.assertIn("lite does not accept effort 'ultra'", fix["routing_error"])
+        self.assertIn(fix["routing_error"], started)
+        self.assertIn(fix["routing_error"], sb.sae("dispatch", slug, "FIX", code=2).stderr)
+        self.assertEqual(sb.state(task)["jobs"]["FIX"]["attempts"], [])
+        self.assertEqual(sb.json("dispatch", slug, "OTHER")["harness"], "claude")
+
+    def test_absent_harness_keeps_fix_harness_and_its_source_visible(self):
+        sb = self.sandbox()
+        slug = "absent-harness"
+        task = self.executing(sb, slug, [("WRITER", []), ("FIX", ["--fix-of", "WRITER"]),
+                                         ("OTHER", []), ("RULE", ["--fix-of", "OTHER"])])
+        sb.sae("dispatch", slug, "WRITER", "--harness", "codex")
+        sb.sae("job", "override", slug, "OTHER", "--fixes", "--harness", "codex")
+        sb.sae("set", slug, "fixer=codex")
+        config = config_for(sb.worktrees, codex=False)
+        sb.sae("setup", "save", stdin=json.dumps(config))
+
+        def assert_unavailable(job_id, source, label):
+            fix = self.ready(sb, slug, job_id)
+            self.assertEqual(fix["routing"]["harness"], "codex")
+            self.assertEqual(fix["routing"]["provenance"]["harness"]["source"], source)
+            self.assertIn(f"routes to codex ({label})", fix["routing_error"])
+            self.assertIn("no models or routing for codex", fix["routing_error"])
+            self.assertNotIn("reviewer", fix["routing_error"])
+            text = sb.sae("next", slug).stdout
+            self.assertIn(fix["routing_error"], text)
+            self.assertIn("  OTHER · implementation", text)
+
+        assert_unavailable("FIX", "task-fix-provider", "Task Fix provider")
+        assert_unavailable("RULE", "writer-rule", "writer rule for OTHER")
+        blocked = sb.sae("dispatch", slug, "FIX", code=2).stderr
+        self.assertIn("routes to codex (Task Fix provider)", blocked)
+        sb.sae("set", slug, "fixer=inherit-job")
+        assert_unavailable("FIX", "writer-attempt", "inherited from WRITER attempt 1")
+        self.assertEqual(sb.state(task)["jobs"]["FIX"]["attempts"], [])
+
+        rejected = sb.sae("set", slug, "fixer=codex", code=1).stderr
+        self.assertIn("fix_provider is codex, but models.codex is missing", rejected)
+        self.assertEqual(sb.json("status", slug)["settings"]["fix_provider"], "inherit-job")
+
+    def test_pins_resolve_when_the_fix_routing_cell_is_unusable(self):
+        sb = self.sandbox()
+        slug = "missing-pair"
+        self.executing(sb, slug, [("WRITER", []), ("PINNED", ["--fix-of", "WRITER"]),
+                                  ("OTHER", []), ("PARTIAL", ["--fix-of", "OTHER"])])
+        sb.sae("set", slug, "routing.codex.execution.balanced.normal=L2")
+        sb.sae("job", "override", slug, "WRITER", "--fixes", "--harness", "codex",
+               "--model", "lite", "--effort", "high")
+        sb.sae("job", "override", slug, "OTHER", "--fixes", "--harness", "codex", "--effort", "high")
+        config = json.loads(sb.config.read_text())
+        routing = config["routing"]["codex"]
+        routing["tiers_in_cells"] = False
+        for levels in routing["tables"].values():
+            for cells in levels.values():
+                for cell in cells.values():
+                    cell.update(routing["tiers"][cell["tier"]])
+        sb.sae("setup", "save", stdin=json.dumps(config))
+
+        pinned = self.ready(sb, slug, "PINNED")["routing"]
+        self.assertEqual((pinned["model"], pinned["effort"]), ("lite", "high"))
+        partial = self.ready(sb, slug, "PARTIAL")
+        self.assertIsNone(partial["routing"]["model"])
+        self.assertEqual(partial["routing"]["effort"], "high")
+        self.assertIn("the cell has no model and effort while tiers are off", partial["routing_error"])
+        text = sb.sae("next", slug).stdout
+        self.assertIn("codex · lite · high · harness: writer rule for WRITER", text)
+        self.assertIn(partial["routing_error"], text)
+        self.assertIn("  OTHER · implementation", text)
+        self.assertIn(partial["routing_error"], sb.sae("dispatch", slug, "PARTIAL", code=2).stderr)
+        sb.sae("job", "override", slug, "PARTIAL", "--model", "core", "--effort", "medium")
+        self.assertEqual(self.ready(sb, slug, "PARTIAL")["routing"]["model"], "core")
+        dispatched = sb.json("dispatch", slug, "PINNED")
+        self.assertEqual((dispatched["model"], dispatched["effort"]), ("cx-2-lite", "high"))
+
     def test_incompatible_fix_does_not_hide_ready_jobs_or_record_an_attempt(self):
         sb = self.sandbox(points=["all-jobs"])
         slug = "bad-pair"
@@ -515,7 +611,12 @@ class FixRoutingTests(RoutingTestCase):
         forced = sb.json("dispatch", slug, "FIX", "--harness", "claude")
         self.assertEqual((forced["harness"], forced["model"], forced["effort"]), ("claude", "c-mid", "low"))
         self.assertEqual(forced["provenance"]["harness"]["source"], "flag")
+        exception = {"requested": {"harness": "codex", "model": "lite", "effort": "ultra"},
+                     "actual": {"harness": "claude", "model": "c-mid", "effort": "low"},
+                     "reason": "--harness claude"}
+        self.assertEqual(forced["routing_exception"], exception)
         state = sb.state(task)
+        self.assertEqual(state["jobs"]["FIX"]["attempts"][0]["routing_exception"], exception)
         self.assertEqual(state["jobs"]["WRITER"]["attempts"][0], prior)
         self.assertEqual(state["task"]["fix_overrides"]["WRITER"]["effort"], "ultra")
 

@@ -32,12 +32,14 @@ from .config import (
     SET_KEYS,
     TASK_DIFFICULTIES,
     apply_routing_key,
+    fix_provider,
     is_routing_key,
     level_routing_errors,
     load_config,
     model_entry,
     pair_error,
     parse_set_value,
+    provider_configuration_errors,
     routing_layers,
     settings_card,
     settings_diff,
@@ -96,6 +98,9 @@ def cmd_set(args) -> int:
                 node = node[part]
             node[path[-1]] = parse_set_value(key, value)
         errors = settings_errors(new)
+        provider = fix_provider(new)
+        if not errors and provider in HARNESSES and provider != fix_provider(task.settings):
+            errors += provider_configuration_errors(load_config(), provider, "fix_provider")
         if not errors and routing_changed and new.get("routing"):
             config = load_config()
             errors = level_routing_errors(config, new["routing"], "routing",

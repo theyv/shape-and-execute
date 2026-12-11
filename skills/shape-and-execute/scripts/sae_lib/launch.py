@@ -25,7 +25,7 @@ from pathlib import Path
 from .common import EXIT_OK, EXIT_USAGE, WRITER_KINDS, SaeError, changed_by, emit, fail, iso, sae_prefix
 from .gitutil import find_root
 from .prompts import CLAUDE_RESULT_TEXT, review_output_file, review_output_tokens
-from .routing import PLANNER_ID, harness_route, job_context, override_key, resolve_model
+from .routing import PLANNER_ID, FixRoutingError, harness_route, job_context, override_key, resolve_model
 from .tasks import Task, open_task, result_file
 
 BYPASS_REQUESTED = "bypass requested"
@@ -212,6 +212,8 @@ def routing_exception(task: Task, job_id: str, config: dict, model: dict, harnes
     elif harness_flag or provider_flag:
         try:
             natural = resolve_model(task, job_id, config, exact=False)
+        except FixRoutingError as exc:
+            natural = exc.routing
         except SaeError:
             return None
         requested = route_of(natural)
@@ -224,7 +226,7 @@ def routing_exception(task: Task, job_id: str, config: dict, model: dict, harnes
 
 
 def route_text(route: dict) -> str:
-    return " · ".join(str(route.get(k)) for k in ("harness", "model", "effort"))
+    return " · ".join(route.get(k) or "unavailable" for k in ("harness", "model", "effort"))
 
 
 def exception_text(exception: dict) -> str:

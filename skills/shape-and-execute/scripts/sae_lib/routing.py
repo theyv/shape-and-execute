@@ -195,24 +195,33 @@ def harness_route(task: Task, job_id: str, harness: str | None = None, provider:
             "fallback_harness": fallback_harness}
 
 
+class TableRoutingError(SaeError):
+    def __init__(self, problem: str, missing_harness: str | None = None):
+        advice = ""
+        if missing_harness:
+            advice = (" Set the review provider (sae set <task> reviewer=…) to a configured harness, "
+                      f"or add {missing_harness} in setup.")
+        super().__init__(EXIT_CONFIG, f"{problem}.{advice}\n{CONFIG_HINT}")
+        self.problem = problem
+        self.missing_harness = missing_harness
+
+
 def route(config: dict, layers: list, harness: str, ctx: dict, task: Task | None = None) -> dict:
     """The cell of the job's phase table for one harness: model entry, effort, tier, sources."""
     if harness not in (config.get("routing") or {}) or harness not in (config.get("models") or {}):
-        fail(EXIT_CONFIG, f"The user config has no models or routing for {harness}. Set the review provider "
-                          f"(sae set <task> reviewer=…) to a configured harness, or add {harness} in setup.\n"
-                          f"{CONFIG_HINT}")
+        raise TableRoutingError(f"The user config has no models or routing for {harness}", missing_harness=harness)
     effective = effective_routing(layers, harness)
     where = f"routing.{harness}.tables.{ctx['phase']}.{ctx['level']}.{ctx['difficulty']}"
     found = effective_cell(effective, ctx["phase"], ctx["level"], ctx["difficulty"])
     if not found:
-        fail(EXIT_CONFIG, f'Key "{where}" missing in the user config.\n{CONFIG_HINT}')
+        raise TableRoutingError(f'Key "{where}" missing in the user config')
     cell, cell_source, fallback = found
     if fallback:
         where = f"routing.{harness}.tables.{ctx['phase']}.{ctx['level']}.{fallback}"
     tier, pair = cell_use(effective, cell)
     if pair is None:
         what = f"tier {tier} is not defined" if tier else "the cell has no model and effort while tiers are off"
-        fail(EXIT_CONFIG, f"{where} ({cell_source}): {what}.\n{CONFIG_HINT}")
+        raise TableRoutingError(f"{where} ({cell_source}): {what}")
     tier_source = effective["tiers"][tier][1] if tier else None
     nearest = max((s for s in (cell_source, tier_source) if s), key=SOURCE_RANK.get)
     pair_setting = f"routing.{harness}.tiers.{tier}" if tier else where
@@ -269,22 +278,40 @@ def resolve_model(task: Task, job_id: str, config: dict, harness: str | None = N
     ctx = choice["context"]
     layers = routing_layers(config, task.root, task.settings)
     chosen = choice["harness"]
-    result = route(config, layers, chosen, ctx, task)
+    override, writer_rule = choice["override"], choice["writer_rule"]
+    rule = override or writer_rule or {}
+    pins = rule.keys() & {"model", "effort"}
+    unavailable = False
+    table_error = None
+    try:
+        table = route(config, layers, chosen, ctx, task)
+    except TableRoutingError as exc:
+        if not choice["fix"]:
+            raise
+        table = None
+        unavailable = bool(exc.missing_harness)
+        if unavailable or len(pins) < 2:
+            table_error = exc.problem
+    where = f"routing.{chosen}"
+    result = table or {
+        "harness": chosen, "model_entry": None, "effort": None, "tier": None,
+        "source": "unavailable", "sources": {"cell": None, "tier": None}, "fallback": None,
+        "where": where, "pair_origin": origin("unavailable", where),
+    }
     provenance = {"harness": choice["provenance"], "model": result["pair_origin"], "effort": result["pair_origin"]}
     harness_source = provenance["harness"]["source"]
     # Preserve the existing review source label while exposing its effective setting in provenance.
     result["sources"]["harness"] = "routing" if harness_source == "task" else harness_source
-    override, writer_rule = choice["override"], choice["writer_rule"]
     routed_choice = None
     if override:
         try:
             fallback_harness = choice["fallback_harness"]
-            base = result if chosen == fallback_harness else route(config, layers, fallback_harness, ctx)
-            routed_choice = {k: base[k] for k in ("harness", "model_entry", "effort", "tier", "source")}
+            base = table if chosen == fallback_harness else route(config, layers, fallback_harness, ctx)
+            if base:
+                routed_choice = {k: base[k] for k in ("harness", "model_entry", "effort", "tier", "source")}
         except SaeError:
             pass
     if override or writer_rule:
-        rule = override or writer_rule
         key = choice["override_key"] if override else choice["writer"]
         source = "override" if override else "writer-rule"
         setting = f"overrides.{key}" if override else f"fix_overrides.{key}"
@@ -292,7 +319,6 @@ def resolve_model(task: Task, job_id: str, config: dict, harness: str | None = N
             if field in rule:
                 result[result_key] = rule[field]
                 provenance[field] = origin(source, f"{setting}.{field}", rule.get("by"))
-        pins = rule.keys() & {"model", "effort"}
         if pins:
             if override or len(pins) == 2:
                 result["tier"] = result["fallback"] = None
@@ -300,7 +326,8 @@ def resolve_model(task: Task, job_id: str, config: dict, harness: str | None = N
         if override or pins:
             result["source"] = source
 
-    error = pair_error(config, chosen, result["model_entry"], result["effort"], result.pop("where"))
+    where = result.pop("where")
+    error = table_error or pair_error(config, chosen, result["model_entry"], result["effort"], where)
     result.pop("pair_origin")
     result.update({"model": result["model_entry"], "family": None, "override": override, "routed": routed_choice,
                    "provenance": provenance, **{k: ctx[k] for k in ("phase", "level", "difficulty")}})
@@ -308,7 +335,7 @@ def resolve_model(task: Task, job_id: str, config: dict, harness: str | None = N
         result.update({"fix": True, "writer": choice["writer"], "writer_rule": writer_rule})
     if error:
         if choice["fix"]:
-            raise FixRoutingError(job_id, result, error)
+            raise FixRoutingError(job_id, result, error, unavailable)
         fail(EXIT_CONFIG, f"{error}.\n{CONFIG_HINT}")
     if exact:
         entry = model_entry(config, chosen, result["model_entry"])
@@ -317,8 +344,9 @@ def resolve_model(task: Task, job_id: str, config: dict, harness: str | None = N
 
 
 class FixRoutingError(SaeError):
-    def __init__(self, job_id: str, routing: dict, error: str):
-        change = ("Change its override or the routing table" if routing["override"] else
+    def __init__(self, job_id: str, routing: dict, error: str, unavailable: bool):
+        change = (f"Configure {routing['harness']} in setup or select a configured harness" if unavailable else
+                  "Change its override or the routing table" if routing["override"] else
                   "Change the writer rule or the routing table" if routing["writer_rule"] else
                   "Change the routing table")
         message = (f"{job_id} routes to {routing['harness']} ({harness_source_text(routing)}). "
@@ -378,6 +406,8 @@ def routing_text(res: dict) -> str:
         routed = res.get("routed")
         was = (f"; routing: {routed['harness']} · {routed['model_entry']} · {routed['effort']}" if routed else "")
         head = f"override (set {at}){was}"
+    elif res.get("writer_rule") and res["sources"]["cell"] is None:
+        head = "writer rule supplies model and effort"
     else:
         head = f"{res['phase']} · {res['level']} · {res['difficulty']}"
         if res.get("fallback"):  # [EASY-UPGRADE]: no layer sets the cell
@@ -393,10 +423,10 @@ def routing_text(res: dict) -> str:
 
 def short_text(res: dict) -> str:
     """`harness · model · effort` plus its sources (cards, lists)."""
-    text = f"{res['harness']} · {res['model']} · {res['effort']}"
+    text = " · ".join(res[field] or "unavailable" for field in ("harness", "model", "effort"))
     if res.get("override"):
         text += " · override"
-    elif res["source"] not in ("global", "writer-rule"):
+    elif res["source"] not in ("global", "writer-rule", "unavailable"):
         text += f" ({res['source']})"
     if res.get("fallback"):
         text += f" · {res['fallback']} cell"
