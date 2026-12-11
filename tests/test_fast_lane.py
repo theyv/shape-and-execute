@@ -169,7 +169,13 @@ class LaneReviewPointsTests(SaeTestCase):
         task = new_task(sb, "reviewed", "--fast", jobs=())
         sb.sae("set", "reviewed", "review=spec,integration")
         self.assertEqual(settings(sb, task)["lane"], "fast")
+        # due after a clean check; in the fast lane that check covers the jobs (fast.md step 5)
+        self.assertNotIn("REVIEW-SPEC", sb.sae("check", "reviewed", code=3).stdout)
+        self.assertNotIn("REVIEW-SPEC", sb.sae("next", "reviewed").stdout)
+        sb.sae("job", "add", "reviewed", "A", "--kind", "implementation")
+        sb.job_file(task, "A")
         self.assertIn("REVIEW-SPEC is due", sb.sae("check", "reviewed").stdout)
+        self.assertIn("REVIEW-SPEC", sb.sae("next", "reviewed").stdout)
         sb.sae("set", "reviewed", "review=off")
         self.assertEqual(settings(sb, task)["lane"], "fast")
 
@@ -378,8 +384,36 @@ class ApproveBothTests(ReviewFlowCase):
         task = new_task(sb, "uncovered", "--fast", jobs=())
         sb.sae("job", "add", "uncovered", "A", "--kind", "implementation")
         sb.job_file(task, "A", covers=[])
-        proc = sb.sae("approve", "uncovered", "spec", "plan", code=3)
-        self.assertIn("requirement [TEST-REQ] is not covered by any job", proc.stderr)
+        self.assert_check_and_pair_refuse(sb, task, "requirement [TEST-REQ] is not covered by any job")
+
+    def test_a_valid_spec_and_no_jobs_fail_the_check_as_the_pair_does(self):
+        sb = self.sandbox()
+        task = new_task(sb, "emptyplan", "--fast", jobs=())
+        self.assert_check_and_pair_refuse(sb, task, "requirement [TEST-REQ] is not covered by any job")
+
+    def test_removing_the_sole_job_fails_the_check_again(self):
+        sb = self.sandbox()
+        task = new_task(sb, "dropped", "--fast")
+        sb.sae("check", "dropped")  # exit 0: the job covers the requirement
+        sb.sae("job", "remove", "dropped", "A", "--reason", "revised at the one stop")
+        self.assert_check_and_pair_refuse(sb, task, "requirement [TEST-REQ] is not covered by any job")
+
+    def test_a_spec_with_errors_checks_the_spec_only_while_drafting(self):
+        sb = self.sandbox()
+        new_task(sb, "drafting", "--fast", jobs=(), spec=MIN_SPEC + "\n### [bad id] Lower case\n")
+        out = sb.sae("check", "drafting", code=3).stdout
+        self.assertIn("invalid ID [bad id]", out)
+        self.assertNotIn("not covered", out)
+
+    def test_the_full_flow_checks_only_the_spec_in_shaping(self):
+        sb = self.sandbox()
+        new_task(sb, "fullshape", jobs=())
+        self.assertIn("Check passed", sb.sae("check", "fullshape").stdout)
+
+    def assert_check_and_pair_refuse(self, sb: Sandbox, task: str, error: str) -> None:
+        """`sae check` before the one stop and `sae approve spec plan` report the same error ([FAST-MODE-FILE])."""
+        self.assertIn(f"error: {error}", sb.sae("check", task, code=3).stdout)
+        self.assertIn(error, sb.sae("approve", task, "spec", "plan", code=3).stderr)
         self.assert_nothing_approved(sb, task)
 
     def test_an_open_research_job_refuses_the_pair(self):

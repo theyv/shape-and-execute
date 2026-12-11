@@ -241,10 +241,7 @@ def cmd_check(args) -> int:
     with open_task(root, args.task, write=False) as task:  # [READ-ONLY-COMMANDS]
         if task.phase in ("done", "abandoned"):
             fail(EXIT_USAGE, f"The task is {task.phase}.")
-        # the fast lane approves spec and plan together: its check in shaping covers the jobs too
-        fast_jobs = task.phase == "shaping" and lane_of(task.settings) == "fast" and any(
-            not is_generated(i, j) and j["kind"] not in ("planning", "research") for i, j in task.jobs.items())
-        errors, warnings, due = run_check(task, write=False, plan_too=fast_jobs)
+        errors, warnings, due = run_check(task, write=False)  # by phase and lane: see gate_lints
         text = check_text(errors, warnings, due, task.id) or "Check passed: no errors, no warnings."
         if errors:
             text += f"\n{len(errors)} error(s)."
