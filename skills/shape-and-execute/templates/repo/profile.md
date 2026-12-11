@@ -16,8 +16,9 @@
      Example, a small game for a kid:
      - Who uses it and why: A game for a kid to play in the evenings.
      - Acceptable breakage: Any. We restart and laugh; at worst a high score is lost.
+     - Backward compatibility: None. An old save may stop loading after an update; the game must still start.
      - What matters now: Speed. We are still finding out what is fun.
-     - Don't build: Save-file versioning or recovery for nearly impossible races.
+     - Don't build: Recovery for nearly impossible races.
      - So build it like: A toy.
      Do not name risky areas or exceptions here; hard limits belong in the repository
      instructions. When the owner does not set Project Stakes, keep only this line:
@@ -26,6 +27,9 @@
        requirements you were given. -->
 - Who uses it and why:
 - Acceptable breakage:   <!-- how much, in one or two sentences; not a list -->
+- Backward compatibility: <!-- optional: must old saved data, formats and configs keep working after
+                             a change? If not, what must still hold? Even "None" names it, usually:
+                             old data never crashes the tool or blocks normal work. -->
 - What matters now:
 - Don't build:           <!-- optional: only what agents have already overbuilt here -->
 - So build it like:      <!-- a toy | a tool for friends | a product people pay for | a bank -->

@@ -165,14 +165,17 @@ class AskTests(StakesCase):
         self.assertIn("every reviewer judges the work against it", out)
         self.assertIn("edit them later in the GUI or in the file", out)
         self.assertIn("propose your best guess", out)
-        for label in ("Who uses it and why", "Acceptable breakage", "What matters now",
-                      "Don't build (optional)", "So build it like"):
+        for label in ("Who uses it and why", "Acceptable breakage", "Backward compatibility (optional)",
+                      "What matters now", "Don't build (optional)", "So build it like"):
             self.assertIn(label, out)
         template = (SKILL_DIR / "templates" / "repo" / "profile.md").read_text()
         example = re.findall(r"(?m)^ +(- [^:\n]+: .+)$", template.split("## Project Stakes")[1].split("Do not name")[0])
-        self.assertEqual(len(example), 5)
+        self.assertEqual(len(example), 6)
+        self.assertEqual([line.split(":")[0][2:] for line in example], list(stakes.LABELS))
         for line in example:
             self.assertIn(line.strip(), out)
+        self.assertIn('Even "None" names it', out)
+        self.assertIn("Ask the six bullets", out)
         self.assertIn('"not set" line', out)
         self.profile(sb, "- Not set by the owner. Set the bar yourself.\n")
         self.assertNotIn("Question for the owner", sb.sae("status", "ask").stdout)

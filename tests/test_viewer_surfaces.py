@@ -97,6 +97,7 @@ adr_folder: docs/adr
 <!-- Why the project exists and how much care it needs. Every agent reads it. -->
 - Who uses it and why:
 - Acceptable breakage:   <!-- how much -->
+- Backward compatibility:
 - What matters now:
 - Don't build:
 - So build it like:
@@ -144,8 +145,8 @@ class ProjectStakesTests(ViewerCase):
         data = self.stakes(sb)
         self.assertEqual((data["source"], data["editable"], data["profile_name"]), (None, True, ".tasks/repo/profile.md"))
         self.assertEqual(data["draft"].splitlines()[0], "- Who uses it and why:")
-        self.assertEqual(len(data["draft"].splitlines()), 5)
-        # the Project tab: Project settings first, the edit box with the five labels, Save waits for a change
+        self.assertEqual(len(data["draft"].splitlines()), 6)
+        # the Project tab: Project settings first, the edit box with the six labels, Save waits for a change
         out = self.section(self.served(sb, "/api/settings"))
         tab = out["tab"]
         self.assertLess(tab.index("<h3>Project settings</h3>"), tab.index("Defaults for new tasks in"))
@@ -177,6 +178,12 @@ class ProjectStakesTests(ViewerCase):
         sb.sae("job", "add", "uses", "R1", "--kind", "research")
         sb.job_file(task, "R1")
         self.assertIn("Fewer review rounds", sb.json("dispatch", "uses", "R1")["prompt"])
+
+    def test_the_empty_draft_has_every_template_label(self):
+        """[STAKES-BACKCOMPAT-LINE]: without a profile, the edit box holds the six labels in the template's order."""
+        draft = self.stakes(self.sandbox())["draft"].splitlines()
+        self.assertEqual(draft[2], "- Backward compatibility:")
+        self.assertEqual(len(draft), 6)
 
     def test_refusals_leave_every_file_as_it_was(self):
         sb = self.sandbox()
@@ -255,7 +262,7 @@ class ProjectStakesTests(ViewerCase):
     def test_the_help_shows_the_template_example_word_for_word(self):
         help_text = text(page(None, "HELP.stakes"))
         example = template_example()
-        self.assertEqual(len(example), 6)
+        self.assertEqual(len(example), 7)  # the heading line and the six labels
         for line in example:
             self.assertIn(line, help_text.splitlines())
         self.assertIn("[beyond Project Stakes]", help_text)
