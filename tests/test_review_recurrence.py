@@ -24,6 +24,7 @@ class EvidencePathTests(unittest.TestCase):
             outside.mkdir()
             (outside / "notice.py").touch()
             (root / "link").symlink_to(outside, target_is_directory=True)
+            (root / "view.py").touch()
             excluded = {"specs.md", "brief.md", "jobs/CORE.md", "CORE.result.md"}
             cases = [
                 ("`src/main.py:1-4,9–12`; `core/view.py:5`, `core/test.py:7–9`",
@@ -35,10 +36,14 @@ class EvidencePathTests(unittest.TestCase):
                  {"src/view.py", "docs/specs.md"}),
                 ("abc1234:./src/old.py:8, `abc1234:src/old.py:15–17`", {"src/old.py"}),
                 (f"[view](<{root / 'src/old view.py'}:14>)", {"src/old view.py"}),
+                ("`src/old view.py:14–20`", {"src/old view.py"}),
+                ("`src/old view.py:14,18–20` and `src/old view.py:14–20, 23-25, 30`",
+                 {"src/old view.py"}),
                 (f"`{root / 'moved/old.py'}:7`", {"moved/old.py"}),
                 ("`./src/../core/view.py:4`", {"core/view.py"}),
                 ("[CHECK-1] in 'Write order' and test_retry_under_load from CoreTests.test_retry_under_load.",
                  set()),
+                ("CacheTests.testRetry and `CacheTests.testRetry` cover retries.", set()),
                 ("`specs.md:7`, [brief](brief.md#scope), .tasks/example/jobs/CORE.md, "
                  "jobs/CORE.md:22 and CORE.result.md:9", set()),
                 (f"`{outside / 'notice.py'}:10`; ../other/notice.py:11 and link/notice.py:12. "
@@ -96,8 +101,10 @@ class RecurrenceCollectTests(ReviewFlowCase):
         path = sb.task_dir(task) / "reviews" / f"{review}.md"
         path.parent.mkdir(exist_ok=True)
         sections = ["---", f"target: {target}", f"verdict: {verdict}", "---", "", "## Findings"]
-        for number, severity, evidence in findings:
-            sections.extend(("", f"### {number}. Case {number} — {severity}", f"**Evidence:** {evidence}"))
+        for heading, severity, evidence in findings:
+            if isinstance(heading, int):
+                heading = f"{heading}. Case {heading}"
+            sections.extend(("", f"### {heading} — {severity}", f"**Evidence:** {evidence}"))
         path.write_text("\n".join(sections) + "\n")
         proc = sb.sae("collect", slug, review, *(["--json"] if json_output else []))
         return sb.state(task)["jobs"][review]["recurring_findings"], proc
@@ -123,6 +130,7 @@ class RecurrenceCollectTests(ReviewFlowCase):
                 (3, "major", f"`{core_worktree / 'src/notice.py'}:14–16`"),
                 (4, "minor", "`src/store.py:7` and `src/first.py:4`"),
                 (5, "major", "`specs.md:2` and `.tasks/example/jobs/CORE.md:4`"),
+                (6, "major", "CacheTests.testRetry"),
             ])
             self.assertEqual(marks, [])
             self.assertNotIn("is recurring", out.stderr)
@@ -136,6 +144,7 @@ class RecurrenceCollectTests(ReviewFlowCase):
                 (5, "major", "`src/new.py:3`, `.tasks/example/jobs/CORE.md:4`"),
                 (6, "major", "`src/side.py:3`"),
                 (7, "major", "`src/store.py:25`"),
+                (8, "major", "`CacheTests.testRetry`"),
             ])
             self.assertEqual(marks, [
                 {"number": "1", "files": ["src/notice.py"], "earlier": [{"round": 1, "number": "3"}]},
@@ -163,6 +172,44 @@ class RecurrenceCollectTests(ReviewFlowCase):
             self.assertEqual("CORE parked" in out.stdout, limit == 3)
             marks_at_limit[limit] = [marks, third_marks]
         self.assertEqual(marks_at_limit[3], marks_at_limit[10])
+
+    def test_mixed_round_marks_and_sets_aside_the_unnumbered_finding_by_title(self):
+        sb = self.sandbox()
+        slug = "title-replay"
+        task = self.planned(sb, slug, [("CORE", "implementation", "", ["--review"])],
+                            settings=["review=selected-jobs", "max-review-rounds=2"])
+        self.run_writer(sb, task, slug, "CORE")
+        self.collect_findings(sb, task, slug, "REVIEW-CORE", "CORE", [
+            ("Earlier cache write", "major", "`src/cache.py:3`"),
+            (1, "major", "`src/store.py:5`"),
+        ])
+        self.fix(sb, task, slug, "CORE-FIX-1", "CORE")
+        round_id = "REVIEW-CORE-2"
+        title = "Cache write: stale result"
+        marks, out = self.collect_findings(sb, task, slug, round_id, "CORE", [
+            (title, "major", "`src/cache.py:8`"),
+            (1, "major", "`src/store.py:9`"),
+        ])
+        self.assertEqual(marks, [
+            {"title": title, "files": ["src/cache.py"], "earlier": [{"round": 1, "title": "Earlier cache write"}]},
+            {"number": "1", "files": ["src/store.py"], "earlier": [{"round": 1, "number": "1"}]},
+        ])
+        self.assertIn(f'Finding "{title}" is recurring: src/cache.py (round 1, finding "Earlier cache write").',
+                      out.stderr)
+        story = sb.json("status", slug)["park_stories"][0]
+        self.assertEqual([(f.get("number"), f["title"]) for f in story["rounds"][-1]["findings"]],
+                         [(None, title), ("1", "Case 1")])
+        sb.sae("log", slug, "decision", "--job", round_id, "--let-go", title, "--reason", "accepted risk")
+        decision = [e for e in sb.events(task) if e.get("let_go")][-1]
+        self.assertEqual(decision["finding"], marks[0]["title"])
+        fix = "CORE-FIX-2"
+        sb.sae("set", slug, "max-review-rounds=3")
+        sb.sae("job", "add", slug, fix, "--kind", "implementation", "--fix-of", "CORE", "--reason", "fix")
+        sb.job_file(task, fix)
+        prompt = sb.json("dispatch", slug, fix)["prompt"]
+        self.assertIn("Finding 1 repeats an area: finding 1 of round 1 named src/store.py.", prompt)
+        self.assertNotIn(title, prompt)
+        self.assertEqual(sb.state(task)["jobs"][fix]["answers"]["recurring"], marks[1:])
 
     def test_integration_limited_to_changes_uses_only_integration_history(self):
         sb = self.sandbox()

@@ -140,7 +140,7 @@ def result_summary(path: Path) -> str | None:
 def round_findings(path: Path) -> list[dict]:
     """The findings and suggested fixes shown in the park story."""
     return [
-        {"number": finding.number, "title": finding.title,
+        {"title": finding.title, **finding.reference,
          "suggested_fix": finding.field("suggested fix")}
         for finding in review_finding_blocks(read(path))
     ]

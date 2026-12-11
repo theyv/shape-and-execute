@@ -27,6 +27,11 @@ class ReviewFinding:
     severity: str | None
     lines: list[str] = field(default_factory=list)
 
+    @property
+    def reference(self) -> dict[str, str]:
+        """A finding is named by its explicit number or its exact title."""
+        return {"number": self.number} if self.number is not None else {"title": self.title}
+
     def field(self, name: str, *, multiline: bool = False) -> str | None:
         """Read a bold field label and its continuation, up to the next field."""
         values: list[str] = []
@@ -42,6 +47,10 @@ class ReviewFinding:
             elif not multiline:
                 active = False
         return " ".join(filter(None, values)) or None
+
+
+def finding_label(reference: dict) -> str:
+    return reference["number"] if "number" in reference else f'"{reference["title"]}"'
 
 
 def review_finding_blocks(text: str | None) -> Iterator[ReviewFinding]:
@@ -66,24 +75,27 @@ def review_finding_blocks(text: str | None) -> Iterator[ReviewFinding]:
 LINK_RE = re.compile(r"\[[^\]\n]*\]\((<[^>\n]+>|[^\s)]+)(?:\s+\"[^\"]*\")?\)")
 CODE_RE = re.compile(r"`+([^`\n]+)`+")
 TOKEN_RE = re.compile(r"""[^\s`"'“”‘’<>()\[\]{},;!?=|]+""")
-CITATION_RE = re.compile(r"(?:(?:[\da-fA-F]{7,64}):)?([\w./\\~@+ -]+?)(:\d+(?:[-–]\d+)?|#[^\s]+)?")
+LINE_RANGE = r"\d+(?:[-–]\d+)?"
+CITATION_RE = re.compile(
+    rf"(?:(?:[\da-fA-F]{{7,64}}):)?([\w./\\~@+ -]+?)(:{LINE_RANGE}(?:,\s*{LINE_RANGE})*|#[^\s]+)?"
+)
 FILE_NAME_RE = re.compile(r"\.[a-zA-Z][a-zA-Z0-9+-]*$")
 TASK_DOCUMENTS = frozenset({"brief.md", "intent.md", "plan.md", "spec.md", "specs.md",
                             "settings.json", "state.json", "events.jsonl"})
 
 
-def citation_tokens(evidence: str) -> Iterator[str]:
+def citation_tokens(evidence: str) -> Iterator[tuple[str, bool]]:
     for link in LINK_RE.finditer(evidence):
-        yield link.group(1).strip("<>")
+        yield link.group(1).strip("<>"), True
     evidence = LINK_RE.sub(" ", evidence)
     for code in CODE_RE.finditer(evidence):
         token = code.group(1).strip()
         match = CITATION_RE.fullmatch(token)
         if match and match.group(2):
-            yield token
+            yield token, False
         else:
-            yield from TOKEN_RE.findall(token)
-    yield from TOKEN_RE.findall(CODE_RE.sub(" ", evidence))
+            yield from ((part, False) for part in TOKEN_RE.findall(token))
+    yield from ((part, False) for part in TOKEN_RE.findall(CODE_RE.sub(" ", evidence)))
 
 
 def local_path(path: Path, roots: tuple[Path, ...]) -> tuple[Path, Path] | None:
@@ -109,21 +121,25 @@ def local_path(path: Path, roots: tuple[Path, ...]) -> tuple[Path, Path] | None:
 
 def evidence_paths(evidence: str, roots: tuple[Path, ...], task_paths: set[str]) -> set[str]:
     paths = set()
-    for token in citation_tokens(evidence):
+    for token, link in citation_tokens(evidence):
         match = CITATION_RE.fullmatch(token.rstrip("."))
         if not match:
             continue
         raw, location = match.groups()
         if raw.endswith(("/", "\\")) or raw.startswith("~") and not raw.startswith("~/"):
             continue
-        path = Path(raw.replace("\\", "/")).expanduser()
+        raw = raw.replace("\\", "/")
+        path = Path(raw).expanduser()
         candidate = local_path(path, roots)
         if not candidate:
             continue
         absolute, relative = candidate
         if not relative.parts or ".tasks" in relative.parts or relative.as_posix() in task_paths:
             continue
-        if FILE_NAME_RE.search(relative.name) or (location and len(relative.parts) > 1) or absolute.is_file():
+        # A bare dotted name can also be a qualified test or symbol name.
+        has_directory = "/" in raw
+        cited_file = FILE_NAME_RE.search(relative.name) and (has_directory or location or link)
+        if cited_file or (location and has_directory) or absolute.is_file():
             paths.add(relative.as_posix())
     return paths
 
@@ -139,15 +155,15 @@ def shared_path(path: str, earlier: str) -> str | None:
 
 def findings_with_paths(
     text: str | None, roots: tuple[Path, ...], task_paths: set[str],
-) -> Iterator[tuple[str, str | None, set[str]]]:
-    for index, finding in enumerate(review_finding_blocks(text), 1):
+) -> Iterator[tuple[ReviewFinding, set[str]]]:
+    for finding in review_finding_blocks(text):
         evidence = finding.field("evidence", multiline=True) or ""
         if paths := evidence_paths(evidence, roots, task_paths):
-            yield finding.number or str(index), finding.severity, paths
+            yield finding, paths
 
 
 def recurring_findings(task: Task, review_id: str, text: str, config: dict | None) -> list[dict]:
-    """[RECUR-MARK]: the persisted finding numbers, paths and earlier references of this round."""
+    """[RECUR-MARK]: the persisted finding references, paths and earlier references of this round."""
     review = task.jobs[review_id]
     number = review.get("round") or 1
     if number < 2:
@@ -164,8 +180,8 @@ def recurring_findings(task: Task, review_id: str, text: str, config: dict | Non
         for record in (job_file(task, job_id), result, *archived):
             task_paths.update((record.name, record.relative_to(task.dir).as_posix()))
 
-    current = [(finding, paths) for finding, severity, paths in findings_with_paths(text, roots, task_paths)
-               if severity in ("blocking", "major")]
+    current = [(finding, paths) for finding, paths in findings_with_paths(text, roots, task_paths)
+               if finding.severity in ("blocking", "major")]
     if not current:
         return []
     history = []
@@ -176,7 +192,7 @@ def recurring_findings(task: Task, review_id: str, text: str, config: dict | Non
             break
         if round_["status"] == "done":
             earlier_text = read_text(result_file(task, earlier_id))
-            for finding, _, paths in findings_with_paths(earlier_text, roots, task_paths):
+            for finding, paths in findings_with_paths(earlier_text, roots, task_paths):
                 history.append((earlier_number, finding, paths))
 
     marks = []
@@ -186,14 +202,14 @@ def recurring_findings(task: Task, review_id: str, text: str, config: dict | Non
             shared = {match for path in paths for old in earlier_paths if (match := shared_path(path, old))}
             if shared:
                 files.update(shared)
-                earlier.append({"round": earlier_number, "number": earlier_finding})
+                earlier.append({"round": earlier_number, **earlier_finding.reference})
         if earlier:
-            marks.append({"number": finding, "files": sorted(files), "earlier": earlier})
+            marks.append({**finding.reference, "files": sorted(files), "earlier": earlier})
     return marks
 
 
 def recurrence_lines(marks: list[dict]) -> Iterator[str]:
     for mark in marks:
         files = ", ".join(mark["files"])
-        earlier = "; ".join(f"round {ref['round']}, finding {ref['number']}" for ref in mark["earlier"])
-        yield f"Finding {mark['number']} is recurring: {files} ({earlier})."
+        earlier = "; ".join(f"round {ref['round']}, finding {finding_label(ref)}" for ref in mark["earlier"])
+        yield f"Finding {finding_label(mark)} is recurring: {files} ({earlier})."

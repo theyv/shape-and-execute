@@ -12,20 +12,12 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from .common import read_text
-from .fix_loop import let_go_finding
+from .fix_loop import finding_lookup, let_go_finding, round_findings
 from .graph import review_rounds, unaccepted_changes
 from .markdown import has_content, md_section
 from .park_story import INTEGRATION, answered_round, fixes_of, fix_key
-from .review_findings import review_finding_blocks
+from .review_findings import finding_label
 from .tasks import Task, result_file
-
-
-def round_finding_ids(task: Task, round_id: str) -> list[tuple[str, str]]:
-    """(id, title) of each finding of a review round: its number, or its position when the
-    review numbers none, as the recurrence marks name it."""
-    text = read_text(result_file(task, round_id))
-    return [(f.number or str(i), f.title) for i, f in enumerate(review_finding_blocks(text), 1)]
 
 
 def answered_review_round(task: Task, fix_of: str) -> str | None:
@@ -46,11 +38,11 @@ def parse_selection(task: Task, round_id: str | None, value: str | None) -> tupl
     if round_id is None:
         return None, "--findings: this fix answers no changes-required review round, so it has no findings to select."
     wanted = [w.lstrip("#") for w in re.split(r"[\s,]+", value.strip()) if w]
-    found = round_finding_ids(task, round_id)
-    ids = [i for i, _ in found]
+    found = round_findings(task, round_id)
+    ids = [f.number for f in found if f.number is not None]
     unknown = [w for w in wanted if w not in ids]
     if not wanted or unknown:
-        listing = "; ".join(f"{i}: {t}" for i, t in found) or "none"
+        listing = "; ".join(f"{f.number}: {f.title}" for f in found if f.number is not None) or "none"
         problem = f"{round_id} has no finding {', '.join(unknown)}" if unknown else "name at least one finding"
         return None, f"--findings: {problem}. Its findings are: {listing}."
     return [i for i in ids if i in wanted], None
@@ -58,7 +50,7 @@ def parse_selection(task: Task, round_id: str | None, value: str | None) -> tupl
 
 def let_go_reasons(task: Task, round_id: str, events: list[dict]) -> dict[str, str]:
     """Finding ID -> reason of each finding of the round let go in triage; the latest reason wins."""
-    titles = {t: i for i, t in round_finding_ids(task, round_id)}
+    lookup = finding_lookup(round_findings(task, round_id))
     reasons: dict[str, str] = {}
     for event in events:
         if event.get("type") != "decision" or not event.get("let_go") or event.get("job") != round_id:
@@ -66,8 +58,9 @@ def let_go_reasons(task: Task, round_id: str, events: list[dict]) -> dict[str, s
         finding, reason = event.get("finding"), event.get("reason")
         if finding is None:
             finding, reason = let_go_finding(event.get("summary"))
-        finding = titles.get(str(finding), str(finding))
-        reasons[finding] = str(reason or "")
+        entry = lookup.get(str(finding))
+        if entry:
+            reasons[finding_label(entry.reference)] = str(reason or "")
     return reasons
 
 
@@ -83,7 +76,8 @@ def answered_findings(task: Task, fix_id: str, events: list[dict]) -> list[str]:
     if not round_id or round_id not in task.jobs:
         return []
     let_go = let_go_reasons(task, round_id, events)
-    return [i for i, _ in round_finding_ids(task, round_id) if i not in let_go]
+    labels = [finding_label(f.reference) for f in round_findings(task, round_id)]
+    return [label for label in labels if label not in let_go]
 
 
 def mark_fix_answers(task: Task, fix_id: str) -> None:
@@ -95,7 +89,7 @@ def mark_fix_answers(task: Task, fix_id: str) -> None:
     findings = answered_findings(task, fix_id, task.events())
     marks = task.jobs[answers["round"]].get("recurring_findings") or []
     answers["findings"] = findings
-    answers["recurring"] = [m for m in marks if m["number"] in findings]
+    answers["recurring"] = [m for m in marks if finding_label(m) in findings]
 
 
 def recurring_answered(task: Task, fix_id: str) -> list[dict]:
@@ -118,10 +112,11 @@ def earlier_text(marks: list[dict]) -> str:
     by_round: dict[int, list[str]] = {}
     for mark in marks:
         for ref in mark["earlier"]:
-            numbers = by_round.setdefault(ref["round"], [])
-            if ref["number"] not in numbers:
-                numbers.append(ref["number"])
-    return join_and([f"{findings_text(n)} of round {r}" for r, n in sorted(by_round.items())])
+            labels = by_round.setdefault(ref["round"], [])
+            label = finding_label(ref)
+            if label not in labels:
+                labels.append(label)
+    return join_and([f"{findings_text(labels)} of round {r}" for r, labels in sorted(by_round.items())])
 
 
 def approach_fill_ins(task: Task, fix_id: str) -> dict | None:
@@ -133,7 +128,7 @@ def approach_fill_ins(task: Task, fix_id: str) -> dict | None:
     key = fix_key(task, fix_id)
     rounds = {task.jobs[r].get("round") or n: r for n, r in enumerate(review_rounds(task, key), 1)}
     events = task.events()
-    earlier = {(ref["round"], ref["number"]) for mark in marks for ref in mark["earlier"]}
+    earlier = {(ref["round"], finding_label(ref)) for mark in marks for ref in mark["earlier"]}
     reads: list[Path] = []
     for number in sorted({r for r, _ in earlier}):
         review_id = rounds.get(number)
@@ -148,7 +143,7 @@ def approach_fill_ins(task: Task, fix_id: str) -> dict | None:
                 if path.is_file():
                     reads.append(path)
     files = sorted({f for mark in marks for f in mark["files"]})
-    return {"ids": join_and([m["number"] for m in marks]), "earlier": earlier_text(marks),
+    return {"ids": join_and([finding_label(m) for m in marks]), "earlier": earlier_text(marks),
             "files": join_and(files), "marks": marks, "reads": reads}
 
 
@@ -162,7 +157,7 @@ def missing_cause(task: Task, job_id: str, status: str, meta: dict, body: str) -
     if has_content(md_section(body, "Cause")):
         return None
     round_id = task.jobs[job_id]["answers"]["round"]
-    findings = findings_text([m["number"] for m in marks])
+    findings = findings_text([finding_label(m) for m in marks])
     return (f"{job_id}: the result has no `## Cause` section, or it is empty. The prompt carried the approach "
             f"paragraph for recurring {findings} of {round_id}; sae collects the result only with that section. "
             f"Nothing was collected. Resume the worker:\n"
@@ -193,7 +188,7 @@ def next_review_inputs(task: Task, review_id: str) -> tuple[list[tuple[Path, str
     for fix in fixes_of(task, key):
         marks = recurring_answered(task, fix)
         if marks and task.jobs[fix]["status"] == "done" and answered_round(task, fix, events) == previous:
-            causes.append((result_file(task, fix), findings_text([m["number"] for m in marks]), previous))
+            causes.append((result_file(task, fix), findings_text([finding_label(m) for m in marks]), previous))
     let_go = [(previous, finding, reason) for finding, reason in let_go_reasons(task, previous, events).items()]
     return causes, let_go
 
