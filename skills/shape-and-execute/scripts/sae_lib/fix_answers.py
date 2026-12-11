@@ -108,16 +108,20 @@ def join_and(items: list[str]) -> str:
     return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
 
 
+def findings_text(ids: list[str]) -> str:
+    """"finding 3" or "findings 1 and 4"."""
+    return f"finding{'s' if len(ids) > 1 else ''} {join_and(ids)}"
+
+
 def earlier_text(marks: list[dict]) -> str:
-    """"round 1, finding 3; round 2, findings 1 and 4": the earlier findings of the marks."""
+    """"finding 3 of round 1 and findings 1 and 4 of round 2": the earlier findings of the marks."""
     by_round: dict[int, list[str]] = {}
     for mark in marks:
         for ref in mark["earlier"]:
             numbers = by_round.setdefault(ref["round"], [])
             if ref["number"] not in numbers:
                 numbers.append(ref["number"])
-    return "; ".join(f"round {r}, finding{'s' if len(n) > 1 else ''} {join_and(n)}"
-                     for r, n in sorted(by_round.items()))
+    return join_and([f"{findings_text(n)} of round {r}" for r, n in sorted(by_round.items())])
 
 
 def approach_fill_ins(task: Task, fix_id: str) -> dict | None:
@@ -158,9 +162,9 @@ def missing_cause(task: Task, job_id: str, status: str, meta: dict, body: str) -
     if has_content(md_section(body, "Cause")):
         return None
     round_id = task.jobs[job_id]["answers"]["round"]
-    ids = join_and([m["number"] for m in marks])
+    findings = findings_text([m["number"] for m in marks])
     return (f"{job_id}: the result has no `## Cause` section, or it is empty. The prompt carried the approach "
-            f"paragraph for recurring finding {ids} of {round_id}; the result counts only with its diagnosis. "
+            f"paragraph for recurring {findings} of {round_id}; sae collects the result only with that section. "
             f"Nothing was collected. Resume the worker:\n"
             f"  sae dispatch {task.id} {job_id} --resume --reason \"write the ## Cause section\"")
 
@@ -173,8 +177,8 @@ def proposal_judged_by(task: Task, job_id: str) -> str | None:
 
 
 def next_review_inputs(task: Task, review_id: str) -> tuple[list[tuple[Path, str, str]], list[tuple[str, str, str]]]:
-    """[CAUSE-CHECK] for review round k + 1 of a job or the integration: (result, recurring IDs,
-    round) of each done fix of round k whose prompt carried the paragraph, and (round, finding,
+    """[CAUSE-CHECK] for review round k + 1 of a job or the integration: (result, "finding 1" or
+    "findings 1 and 3", round) of each done fix of round k whose prompt carried the paragraph, and (round, finding,
     reason) of each finding of round k let go in triage."""
     review = task.jobs[review_id]
     key = review.get("target")
@@ -189,7 +193,7 @@ def next_review_inputs(task: Task, review_id: str) -> tuple[list[tuple[Path, str
     for fix in fixes_of(task, key):
         marks = recurring_answered(task, fix)
         if marks and task.jobs[fix]["status"] == "done" and answered_round(task, fix, events) == previous:
-            causes.append((result_file(task, fix), join_and([m["number"] for m in marks]), previous))
+            causes.append((result_file(task, fix), findings_text([m["number"] for m in marks]), previous))
     let_go = [(previous, finding, reason) for finding, reason in let_go_reasons(task, previous, events).items()]
     return causes, let_go
 

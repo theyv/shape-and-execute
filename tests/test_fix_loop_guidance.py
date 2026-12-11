@@ -23,7 +23,7 @@ OPENING = "run an option only after the user answers"
 PARAGRAPH = "repeats an area:"
 POINTER = 'Read first: the "Approach proposal" in'
 COLLECT_PROPOSAL = "read that section; it is a decision (references/modes/execute.md, Decision flow)."
-REVIEWED_PROPOSAL = "judges it. Decide nothing now; triage the finding it raises."
+REVIEWED_PROPOSAL = "judges it. Decide nothing now; when that review makes it a finding, triage it like any other."
 
 
 def review_text(target: str, verdict: str, findings: list[tuple[str, str]], evidence: str = "app.txt:1") -> str:
@@ -89,7 +89,7 @@ class JobApproachCheckTests(GuidanceCase):
         self.assertNotIn(PARAGRAPH, first["prompt"])  # round 1 never recurs
         self.review_round(sb, task, "jthree", "REVIEW-CORE-2", "CORE", [("Stale status after a delete", "Clear it on delete too")])
         second = self.fix(sb, task, "jthree", "CORE-FIX-2", "CORE", summary="clears on delete")
-        self.assertIn("Finding 1 repeats an area: round 1, finding 1 named app.txt.", second["prompt"])
+        self.assertIn("Finding 1 repeats an area: finding 1 of round 1 named app.txt.", second["prompt"])
         self.assertIn(str(sb.task_dir(task) / "reviews" / "REVIEW-CORE.md"), second["prompt"])
         self.assertIn(str(sb.task_dir(task) / "jobs" / "CORE-FIX-1.result.md"), second["prompt"])
         parked = self.review_round(sb, task, "jthree", "REVIEW-CORE-3", "CORE",
@@ -141,7 +141,7 @@ class JobApproachCheckTests(GuidanceCase):
         # round 3 recurs, and its text names no round count
         sb.sae("set", "jthree", "max-review-rounds=5")
         third = self.fix(sb, task, "jthree", "CORE-FIX-3", "CORE")
-        self.assertIn("Finding 1 repeats an area: round 1, finding 1; round 2, finding 1 named app.txt.",
+        self.assertIn("Finding 1 repeats an area: finding 1 of round 1 and finding 1 of round 2 named app.txt.",
                       third["prompt"])
         self.assertNotIn("parks for the user", third["prompt"])
         self.assertEqual(sb.json("next", "jthree")["park_stories"], [])
@@ -166,7 +166,7 @@ class IntegrationApproachCheckTests(GuidanceCase):
         self.assertNotIn(PARAGRAPH, first["prompt"])
         self.review_round(sb, task, "ithree", "REVIEW-INTEGRATION-2", "integration", [("Retry in LEFT", "Call the helper")])
         second = self.fix(sb, task, "ithree", "INTEGRATION-FIX-2", "REVIEW-INTEGRATION-2")
-        self.assertIn("Finding 1 repeats an area: round 1, finding 1 named app.txt.", second["prompt"])
+        self.assertIn("Finding 1 repeats an area: finding 1 of round 1 named app.txt.", second["prompt"])
         parked = self.review_round(sb, task, "ithree", "REVIEW-INTEGRATION-3", "integration", [("Retry in RIGHT", "Same")])
         self.assertIn(PARK_OPENING + "\nThe task is parked: REVIEW-INTEGRATION-3", parked["collect"])
         self.assertNotIn("Options:", parked["collect"])

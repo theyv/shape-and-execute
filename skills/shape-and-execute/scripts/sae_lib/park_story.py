@@ -25,7 +25,7 @@ APPROACH_PROPOSAL_COLLECT = ("Approach proposal in {path}: read that section; it
 # [CAUSE-CHECK]: `sae collect` of a done result with an Approach proposal that a review of the
 # same target will judge; the triage of that review's finding is the decision.
 APPROACH_PROPOSAL_REVIEWED = ("Approach proposal in {path}: the next review round of {target} judges it. "
-                              "Decide nothing now; triage the finding it raises.")
+                              "Decide nothing now; when that review makes it a finding, triage it like any other.")
 INTEGRATION = "integration"
 
 

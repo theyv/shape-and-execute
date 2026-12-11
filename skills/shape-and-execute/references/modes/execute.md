@@ -46,7 +46,8 @@ Repeat until `sae next` reports that all jobs are done.
      graph, or log a note and leave it.
    - `parked` → the decision flow below.
    - exit 4 (merge conflict) → `sae` added `INTEGRATE-<ID>`; it shows up in `sae next`.
-   - exit 3, no `## Cause` → resume the worker with the command `sae` prints.
+   - exit 3, no `## Cause` → resume the worker with the command `sae` prints, and send the
+     printed message.
    - "N disputed findings" → settle them (below).
    - "Closed finding …" → nothing to do: the job resolved it and `sae` committed the closure
      on the task branch. "Finding stays open: …" → the worker did not list it as resolved;
@@ -67,7 +68,7 @@ Repeat until `sae next` reports that all jobs are done.
      (`sae merge --accept-review` or `sae accept-review`) when the mode lets you decide. A
      change of approach is a decision (below), and so is an Approach proposal that
      `sae collect` calls one; when it says the next review judges the proposal, triage that
-     review's finding instead.
+     review's finding like any other.
 4. While anything waits for the user, keep dispatching independent jobs.
 
 **Holds and changes.** On the user's word: a hold after any job (`sae hold <task> <ID>`,

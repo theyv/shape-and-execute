@@ -69,9 +69,8 @@ results of the fixes that answered them, with their Decisions taken and Risks.
 APPROACH_READS = "The earlier findings and the fixes that answered them:"
 # [CAUSE-CHECK] review round k + 1: the Cause section of each fix of round k that carried the
 # paragraph, and each finding of round k let go in triage.
-CAUSE_POINTER = 'Read first: the "Cause" in {result}. Check recurring finding {ids} of {round} against it.'
-LET_GO_POINTER = ("Let go in triage, do not raise it again unless the reason no longer holds: "
-                  "{round} finding {finding}: {reason}")
+CAUSE_POINTER = 'Read first: the "Cause" in {result}. Check recurring {findings} of {round} against it.'
+LET_GO_POINTER = "Let go in triage: {round} finding {finding}: {reason}"
 
 
 def profile_meta(task: Task) -> dict:
@@ -294,7 +293,7 @@ def review_input_lines(task: Task, review_id: str) -> list[str]:
     """[FIX-WORKER], [CAUSE-CHECK]: what review round k + 1 judges besides the findings of round k."""
     causes, let_go = next_review_inputs(task, review_id)
     return ([APPROACH_PROPOSAL_POINTER.format(result=path) for path in proposal_results(task, review_id)]
-            + [CAUSE_POINTER.format(result=path, ids=ids, round=round_) for path, ids, round_ in causes]
+            + [CAUSE_POINTER.format(result=path, findings=findings, round=round_) for path, findings, round_ in causes]
             + [LET_GO_POINTER.format(round=round_, finding=finding, reason=reason)
                for round_, finding, reason in let_go])
 

@@ -24,8 +24,8 @@ resolved: []          # finding files of your job's resolves that you fixed or c
      Delete when it does not apply. -->
 
 ## Cause
-<!-- Only when your prompt carries the approach paragraph: one entry for each area, or
-     "no shared cause" and why. Delete otherwise. -->
+<!-- Only when your prompt asks for `## Cause`: one entry for each area, or "no shared
+     cause" and why. Delete otherwise. -->
 
 ## Approach proposal
 <!-- Only when a different approach would stop the same kind of finding from coming back.

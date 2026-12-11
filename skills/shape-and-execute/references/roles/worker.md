@@ -19,7 +19,7 @@ conflict is a decision: escalate it.
 - Decide ordinary implementation details yourself, from the spec, the code base and its
   conventions. Do not ask about them.
 - Stay inside the job's scope and boundaries. What lies outside it becomes a finding: report,
-  do not fix, unless your prompt says otherwise (the approach paragraph does).
+  do not fix, unless your prompt says otherwise.
   `sae finding new "<title>" --type defect|friction|follow-up --confidence <c> --source <task>/<ID>`.
   `defect`: something looks broken. `friction`: finding something took far too long; say what
   was missing (documentation, structure, a huge file). `follow-up`: work outside the job that

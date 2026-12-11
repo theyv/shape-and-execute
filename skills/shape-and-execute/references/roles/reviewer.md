@@ -68,10 +68,10 @@ justify goes to Notes as `[beyond Project Stakes]`, with one sentence why. When 
 safeguard, check what new failure it can cause in normal use. When your prompt points to an
 Approach proposal, judge it: when it holds, make it the `Suggested fix` of a finding.
 
-When your prompt points to a Cause section, check each recurring finding it lists against it,
-"no shared cause" included: is the cause diagnosed and removed, or are only the named cases
-patched? A missing or wrong diagnosis, a patched cause or a proposal that holds is a major
-finding; its Evidence cites the code and the file of the earlier finding, also when the fix
+When your prompt points to a Cause section, check each recurring finding your prompt lists
+against it, "no shared cause" included: is the cause diagnosed and removed, or are only the
+named cases patched? A missing or wrong diagnosis, a patched cause or an Approach proposal that
+holds is a major finding; its Evidence cites the code and the file of the earlier finding, also when the fix
 moved the code. Do not raise a finding let go in triage again unless its reason no longer holds.
 
 Authority: read-only. When you can write files, write the review to the result path in your

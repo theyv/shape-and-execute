@@ -14,7 +14,7 @@ from saetest import Sandbox
 from test_reviews import ReviewFlowCase
 
 # The approved text (specs.md, Technical contract) with the fill-ins of the replayed case.
-REPLAY_PARAGRAPH = """Finding 1 repeats an area: round 1, finding 3 named src/notice.py. Read those findings and the
+REPLAY_PARAGRAPH = """Finding 1 repeats an area: finding 3 of round 1 named src/notice.py. Read those findings and the
 results of the fixes that answered them, with their Decisions taken and Risks.
 
 1. Write `## Cause` in your result, one entry for each area. State the rule, value or
@@ -146,7 +146,7 @@ class ApproachParagraphTests(RecurringFixCase):
             "job", "add", "jsplit", "CORE-FIX-4", "--kind", "implementation", "--fix-of", "CORE",
             "--findings", "1,9", "--reason", "x", code=1).stderr)
         first = self.dispatch_fix(sb, "jsplit", "CORE-FIX-2")
-        self.assertIn("Finding 1 repeats an area: round 1, finding 3 named src/notice.py.", first["prompt"])
+        self.assertIn("Finding 1 repeats an area: finding 3 of round 1 named src/notice.py.", first["prompt"])
         self.assertIn("REVIEW-CORE-2.md, findings 1", first["prompt"])
         self.write_result(sb, task, "CORE-FIX-2")
         refused = sb.sae("collect", "jsplit", "CORE-FIX-2", code=3)
@@ -172,7 +172,7 @@ class ApproachParagraphTests(RecurringFixCase):
         self.add_fix(sb, task, "isplit", "INTEGRATION-FIX-2", "REVIEW-INTEGRATION-2", "--findings", "2")
         self.add_fix(sb, task, "isplit", "INTEGRATION-FIX-3", "REVIEW-INTEGRATION-2", "--findings", "1")
         recurring = self.dispatch_fix(sb, "isplit", "INTEGRATION-FIX-2")
-        self.assertIn("Finding 2 repeats an area: round 1, finding 2 named lib/retry.py.", recurring["prompt"])
+        self.assertIn("Finding 2 repeats an area: finding 2 of round 1 named lib/retry.py.", recurring["prompt"])
         self.write_result(sb, task, "INTEGRATION-FIX-2")
         sb.sae("collect", "isplit", "INTEGRATION-FIX-2", code=3)
         self.write_result(sb, task, "INTEGRATION-FIX-2", cause=NO_SHARED)
@@ -187,8 +187,7 @@ class ApproachParagraphTests(RecurringFixCase):
         self.assertIn(f"{CAUSE_POINTER} {result}. Check recurring finding 2 of REVIEW-INTEGRATION-2 against it.",
                       prompt)
         self.assertEqual(prompt.count(CAUSE_POINTER), 1)
-        self.assertIn("Let go in triage, do not raise it again unless the reason no longer holds: "
-                      "REVIEW-INTEGRATION-2 finding 3: beyond the Project Stakes", prompt)
+        self.assertIn("Let go in triage: REVIEW-INTEGRATION-2 finding 3: beyond the Project Stakes", prompt)
 
     def test_default_selection_leaves_out_a_recurring_finding_let_go(self):
         sb = self.sandbox()
@@ -266,12 +265,12 @@ class NextReviewTests(RecurringFixCase):
         self.run_fix(sb, task, "two", "CORE-FIX-1", "CORE")
         self.review_round(sb, task, "two", "REVIEW-CORE-2", "CORE", [(1, "major", "`src/a.py:4`"), (2, "major", "`src/b.py:9`")])
         fix = self.run_fix(sb, task, "two", "CORE-FIX-2", "CORE", cause="src/a.py: the cache key ignores the tenant.")
-        self.assertIn("Finding 1 and 2 repeats an area: round 1, findings 1 and 2 named src/a.py and src/b.py.",
+        self.assertIn("Finding 1 and 2 repeats an area: findings 1 and 2 of round 1 named src/a.py and src/b.py.",
                       fix["prompt"])
         self.assertIn("Finding 2 is recurring: src/b.py (round 1, finding 2).", fix["prompt"])
         prompt = sb.json("dispatch", "two", "REVIEW-CORE-3")["prompt"]
         result = sb.task_dir(task) / "jobs" / "CORE-FIX-2.result.md"
-        self.assertIn(f"{CAUSE_POINTER} {result}. Check recurring finding 1 and 2 of REVIEW-CORE-2 against it.", prompt)
+        self.assertIn(f"{CAUSE_POINTER} {result}. Check recurring findings 1 and 2 of REVIEW-CORE-2 against it.", prompt)
 
     def test_end_to_end_patched_case_recurs_and_the_next_fix_gets_the_paragraph_again(self):
         sb = self.sandbox()
@@ -291,7 +290,7 @@ class NextReviewTests(RecurringFixCase):
         self.assertIn("Finding 1 is recurring: src/notice.py (round 1, finding 3; round 2, finding 1).",
                       collect.stderr)
         fix = self.run_fix(sb, task, "loop", "CORE-FIX-3", "CORE")
-        self.assertIn("Finding 1 repeats an area: round 1, finding 3; round 2, finding 1 named src/notice.py.",
+        self.assertIn("Finding 1 repeats an area: finding 3 of round 1 and finding 1 of round 2 named src/notice.py.",
                       fix["prompt"])
         jobs = sb.task_dir(task) / "jobs"
         self.assertIn(f"  {jobs / 'CORE-FIX-1.result.md'}", fix["prompt"])
