@@ -382,7 +382,205 @@ class OverrideTests(RoutingTestCase):
         self.assertNotIn("REVIEW-INTEGRATION", sb.state(task)["task"]["overrides"])
 
 
+class FixRoutingTests(RoutingTestCase):
+    def ready(self, sb: Sandbox, slug: str, job: str) -> dict:
+        return next(r for r in sb.json("next", slug)["ready"] if r["id"] == job)
+
+    def test_latest_writer_harness_and_the_fix_difficulty(self):
+        for orchestrator, other in (("claude", "codex"), ("codex", "claude")):
+            with self.subTest(orchestrator=orchestrator):
+                sb = self.second(orchestrator, points=["all-jobs"])
+                sb.env["SAE_HARNESS"] = orchestrator
+                slug = "fix-route"
+                task = sb.new_task(slug, slug)
+                for job, args in (("WRITER", ["--difficulty", "hard"]),
+                                  ("FIX", ["--fix-of", "WRITER", "--difficulty", "mechanical"])):
+                    sb.sae("job", "add", slug, job, "--kind", "implementation", *args)
+                    sb.job_file(task, job)
+                sb.sae("job", "override", slug, "WRITER", "--harness", other)
+                sb.approve_plan(slug)
+                expected = {"claude": ("c-small", "medium"), "codex": ("lite", "xhigh")}
+                model, effort = expected[orchestrator]
+                default_line = f"{orchestrator} · {model} · {effort} · harness: orchestrator harness"
+                start = sb.sae("start", slug).stdout
+                self.assertIn(f"  FIX\n  {default_line}", start)
+                ready = sb.json("next", slug)
+                self.assertIsNone(ready["card"])
+                self.assertEqual(self.ready(sb, slug, "FIX")["model"], default_line)
+
+                dispatched = sb.json("dispatch", slug, "WRITER")
+                self.assertEqual(dispatched["harness"], other)
+                fix = self.ready(sb, slug, "FIX")
+                self.assertEqual((fix["routing"]["model"], fix["routing"]["effort"]), expected[other])
+                self.assertIn("inherited from WRITER attempt 1", fix["model"])
+                bypass = sb.json("status", slug)["bypass"]
+                self.assertTrue(bypass.endswith("WRITER, FIX"), bypass)
+                self.assertIn(bypass, sb.sae("status", slug).stdout)
+
+                writer = sb.json("dispatch", slug, "WRITER", "--harness", orchestrator, "--resume",
+                                 "--reason", "worker retried")
+                ws = Path(writer["workspace"])
+                sb.work(ws, "writer.txt", "work\n", "WRITER: work")
+                sb.result(task, "jobs/WRITER.result.md", status="done", summary="work", validation="pass", changes="made")
+                sb.sae("collect", slug, "WRITER")
+                text = sb.sae("next", slug).stdout
+                self.assertIn("inherited from WRITER attempt 2", text)
+                out = sb.sae("dispatch", slug, "FIX").stdout
+                self.assertIn(f"HARNESS: {orchestrator}", out)
+                self.assertIn("inherited from WRITER attempt 2", out)
+                stored = sb.state(task)["jobs"]["FIX"]["attempts"][0]
+                self.assertEqual((stored["harness"], stored["model_entry"], stored["effort"]),
+                                 (orchestrator, *expected[orchestrator]))
+                self.assertEqual(stored["provenance"]["harness"]["attempt"], 2)
+
+    def test_fix_rule_precedence_and_save_time_harness(self):
+        sb = self.sandbox()
+        slug = "rules"
+        task = self.executing(sb, slug, [("WRITER", []), ("FIX", ["--fix-of", "WRITER"]),
+                                         ("SMALL", ["--fix-of", "WRITER", "--difficulty", "mechanical"])])
+        sb.sae("set", slug, "fixer=codex")
+        self.assertIn("Task Fix provider", self.ready(sb, slug, "FIX")["model"])
+        self.assertTrue(self.ready(sb, slug, "WRITER")["model"].startswith("claude"))
+        bypass = sb.json("status", slug)["bypass"]
+        self.assertTrue(bypass.endswith("FIX, SMALL"), bypass)
+        self.assertIn(bypass, sb.sae("status", slug).stdout)
+
+        def pairs():
+            return [tuple(self.ready(sb, slug, job)["routing"][k] for k in ("model", "effort"))
+                    for job in ("FIX", "SMALL")]
+
+        rule = ("job", "override", slug, "REVIEW-WRITER", "--fixes", "--harness", "claude")
+        sb.sae(*rule, "--model", "c-big")
+        self.assertEqual(pairs(), [("c-big", "low"), ("c-big", "medium")])
+        self.assertIn("writer rule for WRITER", self.ready(sb, slug, "SMALL")["model"])
+        sb.sae(*rule, "--effort", "high")
+        self.assertEqual(pairs(), [("c-mid", "high"), ("c-small", "high")])
+        sb.sae(*rule, "--model", "c-mid", "--effort", "low")
+        self.assertEqual(pairs(), [("c-mid", "low"), ("c-mid", "low")])
+        self.assertIn("does not accept", sb.sae(*rule, "--model", "c-mid", "--effort", "ultra", code=1).stderr)
+        self.assertIn("no enabled claude model accepts", sb.sae(*rule, "--effort", "ultra", code=1).stderr)
+        self.assertIn("not enabled", sb.sae(*rule, "--model", "c-absent", code=1).stderr)
+        self.assertEqual(pairs(), [("c-mid", "low"), ("c-mid", "low")])
+        sb.sae("job", "override", slug, "WRITER", "--fixes", "--clear")
+        self.assertEqual(pairs(), [("core", "low"), ("lite", "xhigh")])
+
+        sb.sae("job", "override", slug, "FIX", "--effort", "ultra")  # binds to Codex
+        sb.sae("set", slug, "fixer=claude")
+        sb.sae("job", "override", slug, "SMALL", "--model", "c-big")  # binds to Claude
+        sb.sae("job", "override", slug, "WRITER", "--fixes", "--harness", "codex")
+        self.assertEqual(pairs(), [("core", "ultra"), ("c-big", "medium")])
+        jobs = sb.state(task)["task"]["overrides"]
+        self.assertEqual((jobs["FIX"]["harness"], jobs["SMALL"]["harness"]), ("codex", "claude"))
+        forced = sb.json("dispatch", slug, "SMALL", "--harness", "codex")
+        self.assertEqual((forced["harness"], forced["model"], forced["effort"]), ("codex", "cx-2-lite", "xhigh"))
+        self.assertEqual(sb.state(task)["task"]["overrides"]["SMALL"], jobs["SMALL"])
+        resumed = sb.json("dispatch", slug, "SMALL", "--resume", "--reason", "Return to the saved route")
+        self.assertEqual((resumed["harness"], resumed["model"], resumed["effort"]), ("claude", "c-big", "medium"))
+        self.assertIn("is not pending", sb.sae("job", "override", slug, "SMALL", "--clear", code=1).stderr)
+        sb.sae("job", "override", slug, "FIX", "--clear")
+        result = self.ready(sb, slug, "FIX")["routing"]
+        self.assertEqual(result["provenance"]["harness"]["source"], "writer-rule")
+        self.assertEqual((result["harness"], result["model"], result["effort"]), ("codex", "core", "low"))
+
+    def test_incompatible_fix_does_not_hide_ready_jobs_or_record_an_attempt(self):
+        sb = self.sandbox(points=["all-jobs"])
+        slug = "bad-pair"
+        task = self.executing(sb, slug, [("WRITER", []), ("FIX", ["--fix-of", "WRITER"]), ("OTHER", [])])
+        ws = dispatch_workspace(sb, task, "WRITER")
+        sb.work(ws, "writer.txt", "work\n", "WRITER: work")
+        sb.result(task, "jobs/WRITER.result.md", status="done", summary="work", validation="pass", changes="made")
+        sb.sae("collect", slug, "WRITER")
+        prior = sb.state(task)["jobs"]["WRITER"]["attempts"][0]
+        sb.env["SAE_CHANGED_BY"] = "viewer"
+        sb.sae("job", "override", slug, "REVIEW-WRITER", "--fixes", "--harness", "codex", "--effort", "ultra")
+        del sb.env["SAE_CHANGED_BY"]
+        before = self.ready(sb, slug, "FIX")["routing"]
+        self.assertEqual(before["provenance"]["effort"]["by"], "viewer")
+        self.assertEqual(before["provenance"]["model"]["source"], "global")
+        self.assertTrue(sb.json("status", slug)["bypass"].endswith("FIX"))
+        self.assertIn("no approvals): FIX", sb.sae("status", slug).stdout)
+        sb.sae("set", slug, "routing.codex.execution.balanced.normal=lite:medium")
+        nxt = sb.json("next", slug)
+        self.assertIn("OTHER", [r["id"] for r in nxt["ready"]])
+        fix = next(r for r in nxt["ready"] if r["id"] == "FIX")
+        self.assertEqual(fix["routing"]["harness"], "codex")
+        self.assertIn("writer rule for WRITER", fix["routing_error"])
+        self.assertIn("lite does not accept effort 'ultra'", fix["routing_error"])
+        text = sb.sae("next", slug).stdout
+        self.assertIn(fix["routing_error"], text)
+        self.assertIn("  OTHER · implementation", text)
+        failed = sb.sae("dispatch", slug, "FIX", code=2).stderr
+        self.assertIn(fix["routing_error"], failed)
+        self.assertEqual(sb.state(task)["jobs"]["FIX"]["attempts"], [])
+        forced = sb.json("dispatch", slug, "FIX", "--harness", "claude")
+        self.assertEqual((forced["harness"], forced["model"], forced["effort"]), ("claude", "c-mid", "low"))
+        self.assertEqual(forced["provenance"]["harness"]["source"], "flag")
+        state = sb.state(task)
+        self.assertEqual(state["jobs"]["WRITER"]["attempts"][0], prior)
+        self.assertEqual(state["task"]["fix_overrides"]["WRITER"]["effort"], "ultra")
+
+    def test_viewer_edits_follow_the_effective_model_and_effort(self):
+        sb = self.sandbox()
+        slug = "actor"
+        task = sb.new_task(slug, slug)
+        for job in ("FIRST", "SECOND", "THIRD"):
+            sb.sae("job", "add", slug, job, "--kind", "research")
+        cell = "routing.claude.research.balanced.normal"
+        setting = "routing.claude.tables.research.balanced.normal"
+        sb.env["SAE_CHANGED_BY"] = "viewer"
+        sb.sae("set", slug, f"{cell}=L4")
+        ready = self.ready(sb, slug, "FIRST")
+        self.assertIn(f"model, effort from viewer ({setting})", ready["model"])
+        self.assertEqual(ready["routing"]["provenance"]["model"]["source"], "global")
+        self.assertEqual(ready["routing"]["provenance"]["model"]["via"],
+                         [{"source": "task", "setting": setting, "by": "viewer"}])
+        sb.sae("set", slug, f"{cell}=c-mid:low")
+        sb.sae("job", "override", slug, "FIRST", "--model", "c-small")
+        sb.sae("job", "override", slug, "SECOND", "--model", "c-small")
+        del sb.env["SAE_CHANGED_BY"]
+        sb.sae("set", slug, f"{cell}=c-big:medium")
+        ready = self.ready(sb, slug, "FIRST")
+        provenance = ready["routing"]["provenance"]
+        self.assertEqual(provenance["model"], {"source": "override", "setting": "overrides.FIRST.model",
+                                                "by": "viewer"})
+        self.assertEqual(provenance["effort"], {"source": "task", "setting": setting, "by": "cli"})
+        self.assertIn("model from viewer (job override FIRST)", ready["model"])
+        self.assertIn(f"effort from CLI ({setting})", ready["model"])
+        card = sb.json("next", slug)["card"]
+        self.assertIn(ready["model"], card["text"])
+        text = sb.sae("dispatch", slug, "FIRST").stdout
+        self.assertIn("MODEL: c-small · EFFORT: medium", text)
+        self.assertIn("model from viewer (job override FIRST)", text)
+        self.assertIn(f"effort from CLI ({setting})", text)
+        sb.sae("job", "override", slug, "SECOND", "--clear")
+        self.assertEqual(self.ready(sb, slug, "SECOND")["routing"]["provenance"]["model"]["by"], "cli")
+        sb.sae("set", slug, f"{cell}=inherit")
+        self.assertEqual(self.ready(sb, slug, "THIRD")["routing"]["provenance"]["model"]["source"], "global")
+        self.assertEqual(sb.state(task)["jobs"]["FIRST"]["attempts"][0]["provenance"], provenance)
+
+
 class ProjectDefaultsTests(RoutingTestCase):
+    def test_fix_provider_defaults_are_copied_at_creation(self):
+        sb = self.sandbox()
+        sb.new_task("Existing", "existing")
+        self.assertEqual(sb.json("status", "existing")["settings"]["fix_provider"], "inherit-job")
+        config = json.loads(sb.config.read_text())
+        config["defaults"]["fix_provider"] = "codex"
+        sb.sae("setup", "save", stdin=json.dumps(config))
+        sb.new_task("Global", "global")
+        self.assertEqual(sb.json("status", "global")["settings"]["fix_provider"], "codex")
+        sb.sae("project", "set", "fixer=claude")
+        sb.new_task("Project", "project")
+        self.assertEqual(sb.json("status", "project")["settings"]["fix_provider"], "claude")
+        sb.sae("project", "set", "fixer=inherit-job")
+        sb.new_task("Inherit", "inherit")
+        self.assertEqual(sb.json("status", "inherit")["settings"]["fix_provider"], "inherit-job")
+        sb.sae("project", "unset", "fixer")
+        sb.new_task("Global again", "global-again")
+        self.assertEqual(sb.json("status", "global-again")["settings"]["fix_provider"], "codex")
+        self.assertEqual(sb.json("status", "existing")["settings"]["fix_provider"], "inherit-job")
+        self.assertEqual(sb.json("status", "project")["settings"]["fix_provider"], "claude")
+
     def test_project_defaults_reach_new_tasks_and_stay_in_the_user_config(self):
         sb = self.sandbox()
         before = sb.config.read_text()

@@ -69,7 +69,7 @@ from .launch import (
 from .park_story import INTEGRATION, limit_parked_jobs, mark_approach_check, park_stories, park_story, park_story_text
 from .prompts import EARLIER_RESULT_POINTER, build_prompt
 from .reviews import materialize_integration_review
-from .routing import easy_fallback_notice, model_text, resolve_model, routing_text, short_text
+from .routing import easy_fallback_notice, model_text, ready_routing, resolve_model, routing_text
 from .stakes import find_stakes, profile_path, ask_text as stakes_ask_text, status_line as stakes_status_line
 from .session_tokens import record_session_snapshot
 from .tasks import (
@@ -279,6 +279,8 @@ def next_text(task: Task, config: dict | None, data: dict | None = None, ask_rem
         for r in data["ready"]:
             lines.append("  " + " · ".join([r["id"], r["kind"], r["difficulty"]]))
             lines.append("    " + " · ".join([r["model"], r["workspace"]]))
+            if r.get("routing_error"):
+                lines.append(f"    {r['routing_error']}")
             if r.get("blocked"):
                 lines.append(f"    waits: {r['blocked']}")
     if data["blocked"]:
@@ -337,10 +339,10 @@ def next_data(task: Task, config: dict | None) -> dict:
             if reasons:
                 blocked.append({"id": job_id, "waits_for": reasons})
                 continue
-            model = resolve_model(task, job_id, cfg_or_fail(config), exact=False)
+            routing = ready_routing(task, job_id, cfg_or_fail(config))
             workdir, _ = workspace_of(task, job_id, config)
-            entry = {"id": job_id, "kind": job["kind"], "difficulty": model["difficulty"],
-                     "model": short_text(model), "routing": model,
+            entry = {"id": job_id, "kind": job["kind"], "difficulty": routing["routing"]["difficulty"],
+                     **routing,
                      "workspace": "job worktree" if workdir != task.root else
                                   (f"{task_checkout_name(task)}, writes" if job["kind"] in WRITER_KINDS
                                    else f"{task_checkout_name(task)}, read-only")}
@@ -348,9 +350,9 @@ def next_data(task: Task, config: dict | None) -> dict:
                 entry["blocked"] = writer_blocked(task, job_id, config)
             ready.append(entry)
     for review_id in due_reviews(task):
-        model = resolve_model(task, review_id, cfg_or_fail(config), exact=False)
-        ready.append({"id": review_id, "kind": "review", "difficulty": model["difficulty"], "due": True,
-                      "model": short_text(model), "routing": model,
+        routing = ready_routing(task, review_id, cfg_or_fail(config))
+        ready.append({"id": review_id, "kind": "review", "difficulty": routing["routing"]["difficulty"],
+                      "due": True, **routing,
                       "workspace": f"{task_checkout_name(task)}, read-only"})
     open_statuses = {j["status"] for j in task.jobs.values()} & {"running", "pending", "parked"}
     notice = integration_notice(task)
@@ -464,7 +466,7 @@ def cmd_dispatch(args) -> int:
             head = git(task.root, "rev-parse", task.info["branch"])  # the next round's diff starts here
         attempt = {"n": len(job["attempts"]) + 1, "harness": model["harness"], "model": model["model"],
                    "model_entry": model["model_entry"], "effort": model["effort"], "source": model["source"],
-                   "tier": model["tier"], "started": iso(), "ended": None,
+                   "tier": model["tier"], "provenance": model["provenance"], "started": iso(), "ended": None,
                    "tokens": None, "duration_s": None, "agent_ref": None, "reason": args.reason, "head": head}
         exception = routing_exception(task, job_id, config, model, args.harness, args.provider, args.reason)
         if exception:
@@ -484,6 +486,7 @@ def cmd_dispatch(args) -> int:
         task.touch(job)
         task.event("job.dispatched", job=job_id, attempt=attempt["n"], harness=model["harness"],
                    model=model["model"], effort=model["effort"], source=model["source"], tier=model["tier"],
+                   provenance=model["provenance"],
                    workspace=rel(workdir, task.root) or ".",
                    reason=args.reason, **({"launch": attempt["launch"]} if command_job else {}))
         if exception:
