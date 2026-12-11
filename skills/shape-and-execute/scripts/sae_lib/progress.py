@@ -548,10 +548,12 @@ def fast_lane_notice(task: Task, job_id: str) -> str | None:
                               and task.jobs.get(e["job"], {}).get("kind") != "decision" for e in events[started:]):
         return None
     turn_on = ",".join(sorted([*points, "all-jobs"], key=REVIEW_POINTS.index))
+    # The integration sentence only when that review will run ([LANE-REVIEW-POINTS]: the owner can turn it off).
+    integration = (", and the integration review at the end still checks the whole change"
+                   if "integration" in points else "")
     return ("NOTICE FOR THE OWNER (pass it on once, in your next message): this task runs in the fast lane, so job "
-            "reviews are off: each job merges without a review of its own, and the integration review at the end "
-            "still checks the whole change. They can ask you to turn job reviews on; on their word only, run: "
-            f"sae set {task.id} review={turn_on}")
+            f"reviews are off: each job merges without a review of its own{integration}. They can ask you to turn "
+            f"job reviews on; on their word only, run: sae set {task.id} review={turn_on}")
 
 
 def register_status(sub, command):

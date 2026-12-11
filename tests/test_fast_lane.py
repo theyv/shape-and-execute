@@ -271,6 +271,8 @@ class ApproveBothTests(ReviewFlowCase):
         proc = sb.sae("approve", "unknownreq", "spec", "plan", code=3)
         self.assertIn("A: covers [NO-SUCH-REQ], which does not exist", proc.stderr)
         self.assert_nothing_approved(sb, task)
+        checks = [(e["type"], e["errors"]) for e in sb.events(task) if e["type"] in ("spec.checked", "plan.checked")]
+        self.assertEqual(checks, [("spec.checked", 0), ("plan.checked", 1)])  # each gate its own counts
         sb.sae("approve", "unknownreq", "spec")  # the single spec approval needs the spec to be clean only
         self.assertEqual(sb.state(task)["task"]["phase"], "planning")
 
@@ -408,6 +410,14 @@ class JobReviewNoticeTests(ReviewFlowCase):
         self.assertTrue(lines[2].startswith("NOTICE FOR THE OWNER"))
         self.assertEqual(lines[3], "PROMPT:")
         self.assertIn(f"review=all-jobs,integration", lines[2])
+
+    def test_with_review_off_the_notice_names_no_integration_review(self):
+        sb = self.sandbox(points=DEFAULT_POINTS)
+        task = self.started(sb, "off", "--fast", late_settings=["review=off"])
+        notice = sb.json("dispatch", "off", "A")["owner_notice"]
+        self.assertNotIn("integration", notice)
+        self.assertIn("each job merges without a review of its own. They can ask you", notice)
+        self.assertTrue(notice.endswith(f"sae set {task} review=all-jobs"))
 
     def test_the_command_to_turn_reviews_on_keeps_the_points_the_owner_has(self):
         sb = self.sandbox(points=DEFAULT_POINTS)

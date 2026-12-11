@@ -460,18 +460,27 @@ def plan_lint(task: Task) -> tuple[list[str], list[str]]:
     return errors, warnings
 
 
+def gate_lints(task: Task, plan_too: bool = False) -> list[tuple[str, list[str], list[str]]]:
+    """(gate, errors, warnings) of each check `sae check` runs by phase; writes nothing.
+    `plan_too`: the combined approval of spec and plan ([APPROVE-BOTH]) checks a task in shaping
+    as the spec lint plus the full plan-phase lint, which `sae check` runs only from planning.
+    Each gate keeps its own counts for its `<gate>.checked` event."""
+    if task.phase != "shaping":
+        return [("plan", *plan_lint(task))]
+    _, errors, warnings = requirement_ids(task)
+    return [("spec", errors, warnings), *([("plan", *plan_lint(task))] if plan_too else [])]
+
+
+def merged_lints(gates: list[tuple[str, list[str], list[str]]]) -> tuple[list[str], list[str]]:
+    """(errors, warnings) of `gate_lints` merged for the report; lint_plan repeats the spec's
+    errors, so each line appears once."""
+    return (list(dict.fromkeys(e for _, errors, _ in gates for e in errors)),
+            list(dict.fromkeys(w for _, _, warnings in gates for w in warnings)))
+
+
 def check_lint(task: Task, plan_too: bool = False) -> tuple[list[str], list[str]]:
-    """(errors, warnings) of `sae check` by phase; writes nothing. `plan_too`: the combined
-    approval of spec and plan ([APPROVE-BOTH]) checks a task in shaping as the spec lint plus the
-    full plan-phase lint, which `sae check` runs only from planning."""
-    if task.phase == "shaping":
-        _, errors, warnings = requirement_ids(task)
-        if plan_too:
-            plan_errors, plan_warnings = plan_lint(task)
-            errors += [e for e in plan_errors if e not in errors]  # lint_plan repeats the spec's errors
-            warnings += [w for w in plan_warnings if w not in warnings]
-        return errors, warnings
-    return plan_lint(task)
+    """(errors, warnings) of `sae check` by phase: see `gate_lints`."""
+    return merged_lints(gate_lints(task, plan_too))
 
 
 def due_reviews(task: Task, errors: list[str] | None = None) -> list[str]:
@@ -509,12 +518,13 @@ def add_due_review(task: Task, review_id: str) -> None:
 def run_check(task: Task, write: bool = True, plan_too: bool = False) -> tuple[list[str], list[str], list[str]]:
     """Lints by phase. Returns (errors, warnings, due spec or plan reviews). With `write` (sae
     approve) it also logs the check and adds the due reviews; `sae check` passes False.
-    `plan_too`: see `check_lint`; it logs the spec and the plan check."""
-    errors, warnings = check_lint(task, plan_too)
+    `plan_too`: see `gate_lints`; each gate logs its own check event."""
+    gates = gate_lints(task, plan_too)
+    errors, warnings = merged_lints(gates)
     due = due_reviews(task, errors)
     if write:
-        for kind in ("spec", "plan") if plan_too else ("spec" if task.phase == "shaping" else "plan",):
-            task.event(f"{kind}.checked", errors=len(errors), warnings=len(warnings))
+        for gate, gate_errors, gate_warnings in gates:
+            task.event(f"{gate}.checked", errors=len(gate_errors), warnings=len(gate_warnings))
         for review_id in due:
             add_due_review(task, review_id)
     return errors, warnings, due
