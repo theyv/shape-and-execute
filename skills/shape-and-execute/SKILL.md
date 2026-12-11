@@ -39,6 +39,14 @@ When the user names an existing task, run `sae status <task>` first.
 
 Load only the reference for the current mode.
 
+**The fast lane** is a short path for a small task: one conversation, a short spec, jobs you
+write yourself, one stop, then execution. Propose it when you could hand the whole change to
+agents after one short conversation and the owner can judge it from one plain-words summary;
+two or three simple, independent jobs fit. Leave it on any of: jobs that depend on each other
+(a contract, an order, shared files); a decision only the owner can make, with a real tradeoff;
+a risky area (permissions, deleting or migrating data, a public interface); research that
+changes what the task is. The owner confirms every proposal.
+
 ## The CLI: sae
 
 All task state goes through `sae`, a Python script in this skill:

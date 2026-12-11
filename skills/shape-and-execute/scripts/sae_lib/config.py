@@ -793,6 +793,29 @@ def lane_of(settings: dict) -> str:
     return settings.get("lane") or "full"
 
 
+def fast_lane_entry_message(task_id: str, points) -> str:
+    """The entry message for the owner when a task enters the fast lane ([FAST-ENTRY], AMEND-1):
+    `sae new --fast` and `sae set <task> lane=fast` print it, the orchestrator relays it as prose.
+    The skipped and kept reviews come from the task's review points, which the fast-lane preset
+    (FAST_REVIEW_POINTS) sets, so the text follows the preset when it changes."""
+    reviews = (("the spec review", ("spec",)), ("the plan review", ("plan",)),
+               ("job reviews", ("selected-jobs", "all-jobs")),
+               ("the integration review of the whole change", ("integration",)))
+    kept = [name for name, keys in reviews if any(k in points for k in keys)]
+    skipped = [name for name, keys in reviews if name not in kept]
+    review_question = "" if "plan" in points else " The owner can ask for a review before the start."
+    skips = ["a separate planner", *skipped, "separate approvals of spec and plan"]
+    keeps = ["a spec with requirements", "a fresh worker for each job", *kept, "the decision trail in the task files"]
+    return ("ENTRY MESSAGE FOR THE OWNER (relay it as prose, in the conversation language): "
+            "the fast lane is on. It is a short path for a small task: one conversation, a short spec, "
+            "jobs written inline, one stop, then execution. "
+            f"It skips {', '.join(skips)}. It keeps {', '.join(keeps)}. "
+            "One stop: a plain-words summary of the requirements and the jobs; the owner's ok starts "
+            f"execution.{review_question} "
+            "If something bigger shows up, the agent stops and proposes the full flow. The owner can switch "
+            f"lanes until the plan is approved (sae set {task_id} lane=full).")
+
+
 def mode_file(settings: dict, full_flow_mode: str) -> str:
     """The mode file that a next-step hint names for a task in shaping or planning: the fast lane
     has its own ([FAST-HINTS]); the full flow has one per phase (`shape`, `plan`)."""

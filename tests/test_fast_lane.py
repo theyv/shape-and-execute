@@ -5,7 +5,7 @@ hints that name fast.md and the viewer mark. The full flow stays as it was.
 Run from the repository root:  /usr/bin/python3 -m unittest discover -s tests -v
 Spec: [LANE-SETTING], [LANE-REVIEW-POINTS], [APPROVE-BOTH], [FAST-CHECK-QUIET],
 [FAST-JOB-REVIEW-NOTICE], [VIEWER-FAST-MARK], [EDGE-LANE-EXIT-AFTER-JOBS], [DECISION-LANE-SETTING],
-[DECISION-FAST-REVIEWS].
+[DECISION-FAST-REVIEWS], [FAST-ENTRY] (AMEND-1: the entry message).
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from test_reviews import ReviewFlowCase
 from test_viewer_server import ViewerServerCase, request, run_node
 
 sys.path.insert(0, str(SCRIPTS))
-from sae_lib.config import settings_errors  # noqa: E402
+from sae_lib.config import FAST_REVIEW_POINTS, fast_lane_entry_message, settings_errors  # noqa: E402
 
 DEFAULT_POINTS = ["spec", "selected-jobs", "integration"]  # the sandbox config's defaults for a new task
 LANE_LINE = re.compile(r"^\s+lane\s", re.M)
@@ -200,6 +200,60 @@ class LaneReviewPointsTests(SaeTestCase):
         approve = sb.sae("approve", "--help").stdout
         self.assertIn("approve claims-status spec plan", approve)
         self.assertIn("plan review point is on", approve)
+
+
+ENTRY = "ENTRY MESSAGE FOR THE OWNER"
+
+
+def entry_line(text: str) -> str:
+    return next(line for line in text.splitlines() if line.startswith(ENTRY))
+
+
+class EntryMessageTests(SaeTestCase):
+    """[FAST-ENTRY], AMEND-1: sae prints the entry message; its reviews follow the preset."""
+
+    def test_new_fast_prints_the_entry_message_from_the_preset_after_the_hint(self):
+        sb = self.sandbox(points=DEFAULT_POINTS)
+        out = sb.sae("new", "Fast one", "--slug", "entry", "--fast").stdout
+        task = re.search(r"^Task: (\S+)", out, re.M).group(1)
+        self.assertIn("Fast lane: load references/modes/fast.md.", out)
+        self.assertEqual(entry_line(out), fast_lane_entry_message(task, FAST_REVIEW_POINTS))
+        made = sb.json("new", "Fast two", "--slug", "entry2", "--fast")
+        self.assertEqual(made["entry_message"], fast_lane_entry_message(made["task"], FAST_REVIEW_POINTS))
+        self.assertNotIn(ENTRY, sb.sae("new", "Plain", "--slug", "plainentry").stdout)
+
+    def test_a_switch_to_the_fast_lane_prints_it_and_the_same_lane_does_not(self):
+        sb = self.sandbox(points=DEFAULT_POINTS)
+        task = new_task(sb, "switchentry", jobs=())
+        self.assertEqual(entry_line(sb.sae("set", "switchentry", "lane=fast").stdout),
+                         fast_lane_entry_message(task, FAST_REVIEW_POINTS))
+        self.assertNotIn(ENTRY, sb.sae("set", "switchentry", "lane=fast").stdout)
+        self.assertNotIn("entry_message", sb.json("set", "switchentry", "lane=fast"))
+        self.assertNotIn(ENTRY, sb.sae("set", "switchentry", "lane=full").stdout)
+        new_task(sb, "bornfast", "--fast", jobs=())
+        self.assertNotIn(ENTRY, sb.sae("set", "bornfast", "lane=fast").stdout)
+        self.assertNotIn(ENTRY, sb.sae("set", "bornfast", "review=spec,integration").stdout)
+
+    def test_the_message_names_the_reviews_of_the_preset_and_follows_it(self):
+        preset = fast_lane_entry_message("t", FAST_REVIEW_POINTS)
+        skips, keeps = re.search(r"It skips (.*?)\. It keeps (.*?)\.", preset).groups()
+        self.assertIn("the integration review", keeps)
+        for name in ("the spec review", "the plan review", "job reviews"):
+            self.assertIn(name, skips)
+            self.assertNotIn(name, keeps)
+        self.assertIn("can ask for a review before the start", preset)
+        other = fast_lane_entry_message("t", ("spec", "plan", "all-jobs"))
+        skips, keeps = re.search(r"It skips (.*?)\. It keeps (.*?)\.", other).groups()
+        self.assertIn("the integration review", skips)
+        self.assertIn("the spec review", keeps)
+        self.assertIn("job reviews", keeps)
+        self.assertNotIn("can ask for a review before the start", other)  # the plan review point already asks
+
+    def test_a_switch_with_review_points_in_the_same_call_names_those_points(self):
+        sb = self.sandbox(points=DEFAULT_POINTS)
+        task = new_task(sb, "ownpoints", jobs=())
+        out = sb.sae("set", "ownpoints", "lane=fast", "review=spec,integration").stdout
+        self.assertEqual(entry_line(out), fast_lane_entry_message(task, ["spec", "integration"]))
 
 
 class ApproveBothTests(ReviewFlowCase):
