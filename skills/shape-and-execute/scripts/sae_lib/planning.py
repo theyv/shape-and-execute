@@ -35,6 +35,7 @@ from .config import (
     apply_routing_key,
     default_review_points,
     is_routing_key,
+    fast_lane_entry_message,
     lane_of,
     level_routing_errors,
     load_config,
@@ -117,13 +118,17 @@ def cmd_set(args) -> int:
         if errors:
             fail(EXIT_USAGE, "Invalid settings: " + "; ".join(errors))
         changes = settings_diff(task.settings, new)
+        entered_fast = lane_of(task.settings) == "full" and lane_of(new) == "fast"  # a switch only ([FAST-ENTRY])
         if changes:
             task.write_settings(new)
             task.event("settings.changed", changes=changes, by=changed_by())
         card = settings_card(new, task.info.get("orchestrator_harness"),
                              title="Settings" if changes else "Settings (unchanged)")
-        emit(args, card,
-             {"settings": new, "changes": changes})
+        data = {"settings": new, "changes": changes}
+        if entered_fast:
+            data["entry_message"] = fast_lane_entry_message(task.id, new["review"]["points"])
+            card += f"\n{data['entry_message']}"
+        emit(args, card, data)
     return EXIT_OK
 
 
@@ -449,7 +454,8 @@ def register_set(sub, command):
                 "owner; unset is on in full-auto, auto and critical-only, off in collaborative and interactive);\n"
                 "lane (fast|full: the fast lane, task-only; only in shaping and planning, until the plan is approved).\n"
                 "lane=fast sets the review points to integration; lane=full restores the project's default review\n"
-                "points; jobs and approvals stay. review=... never changes the lane.\n"
+                "points; jobs and approvals stay. review=... never changes the lane. A switch to lane=fast also prints\n"
+                "the entry message for the owner.\n"
                 f"Routing keys (task level; inherit removes the task value): {ROUTING_KEYS_HELP}.\n"
                 "Run it only on the user's word. The next dispatch uses the new values. Prints the settings card.",
                 ["set claims-status execution=economy", "set claims-status review=spec,plan,selected-jobs,integration reviewer=cross-harness",

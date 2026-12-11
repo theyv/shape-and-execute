@@ -30,7 +30,7 @@ from .common import (
     write_atomic,
     write_json,
 )
-from .config import FAST_MODE_FILE, cfg, load_config, new_task_settings, require_harness, settings_card
+from .config import FAST_MODE_FILE, cfg, fast_lane_entry_message, load_config, new_task_settings, require_harness, settings_card
 from .gitutil import find_root, git, git_ok, git_user, run
 from .graph import fix_target, is_dropped, parallel_possible
 from .markdown import split_frontmatter
@@ -123,11 +123,14 @@ def cmd_new(args) -> int:
             f"{settings_card(settings)}")
     if from_item:
         text += f"\nPicked up from the backlog: {from_item['file']}\nIt stays until execution starts on the task branch."
+    data = {"task": task_id, "folder": str(folder), "intent": str(folder / "intent.md"),
+            "settings": settings, "from": from_item, "viewer": url, "viewer_hint": viewer_line}
     if args.fast:
         text += f"\nFast lane: load {FAST_MODE_FILE}."  # [FAST-HINTS]
+        data["entry_message"] = fast_lane_entry_message(task_id, settings["review"]["points"])  # [FAST-ENTRY]
+        text += f"\n{data['entry_message']}"
     text += f"\n{viewer_line}"
-    emit(args, text, {"task": task_id, "folder": str(folder), "intent": str(folder / "intent.md"),
-                      "settings": settings, "from": from_item, "viewer": url, "viewer_hint": viewer_line})
+    emit(args, text, data)
     return EXIT_OK
 
 
@@ -705,7 +708,8 @@ def register_new(sub, command):
                 "--backlog: creates .tasks/backlog/<stamp>--<slug>.md for work the user deferred; no task, no config.\n"
                 "--fast: the fast lane (setting lane=fast): spec and plan reviews and job reviews off (review points:\n"
                 "integration only), one approval for both gates (sae approve <task> spec plan). Only on the user's\n"
-                "word; sae set <task> lane=full leaves it, until the plan is approved. Works with --from too.",
+                "word; sae set <task> lane=full leaves it, until the plan is approved. Works with --from too. Prints\n"
+                "the entry message for the owner.",
                 ['new "Claims status self-service"', 'new "Billing export" --from .tasks/backlog/2026-10-06-1520--billing.md',
                  'new "Fix the typo in the footer" --fast', 'new "Billing export" --backlog --source claims-status'],
                 [0, 1, 2], cmd_new)

@@ -20,9 +20,9 @@ Keep the start short and concrete. The deep work comes after research.
    time (in the chat, or in the viewer).
 5. Read the repository instructions (AGENTS.md, CLAUDE.md) and `.tasks/repo/profile.md` if
    they exist. Look at the code area the note names, only enough to ask good questions.
-6. When the task looks small by the criteria of [fast.md](fast.md) — fast lane, criteria and
-   switch messages — load it and propose the fast lane with its proposal message. On the
-   owner's yes, continue in fast.md; otherwise here. Never take it alone.
+6. Judge the task by the fast-lane criteria in SKILL.md. When it fits, load [fast.md](fast.md)
+   and propose the fast lane with its proposal message. On the owner's yes, continue in
+   fast.md; otherwise here. Never take it alone.
 
 ## 2. First round
 

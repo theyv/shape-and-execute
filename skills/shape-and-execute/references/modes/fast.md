@@ -21,8 +21,9 @@ Never switch alone: the proposal and the exit wait for the owner's word.
 
 ## Switch messages
 
-At a proposal, an entry and an exit, write a few lines in English in this frame: what the fast
-lane is → what it skips and what it keeps → why now → how to change your mind. Models:
+At a proposal and an exit, write a few lines in the conversation language in this frame: what
+the fast lane is → what it skips and what it keeps → why now → how to change your mind. At an
+entry, relay the entry message that `sae` prints (step 1). Models:
 
 > ⚡ **This looks like a fast-lane task.**
 > The fast lane is a short path for simple changes:
@@ -34,10 +35,6 @@ lane is → what it skips and what it keeps → why now → how to change your m
 >
 > Why here: the change fits in one conversation, it gives two independent jobs, and I see no
 > open decision or risky area. **Shall we take the fast lane?** (The full flow is fine too.)
-
-> ⚡ **Fast lane on.** I write a short spec and the jobs, then one stop with a summary. If
-> something bigger shows up, I stop and propose the full flow. You can switch lanes until
-> the plan is approved.
 
 > ⚠️ **I propose to leave the fast lane.**
 > Research shows that the jobs depend on each other: both use a new `settings.json` format that
@@ -55,7 +52,8 @@ lane is → what it skips and what it keeps → why now → how to change your m
 1. The owner asked for the fast lane: `sae new "<short title>" --fast`; for a backlog item
    `sae new "<short title>" --from <file> --fast`. A task that exists (the owner accepted your
    proposal in shape.md): `sae set <task> lane=fast`. Either way the review points become
-   `integration` only. Send the entry message. Skip the steps below that shape.md already did.
+   `integration` only. Relay the entry message that the command prints, as prose. Skip the
+   steps below that shape.md already did.
 2. Give the owner the viewer link that `sae new` prints. When it prints a start command
    instead, give that command for their own terminal; in Codex, also suggest `--yolo`.
 3. Write `intent.md` from the note: every detail, no filler, the template sections that have
