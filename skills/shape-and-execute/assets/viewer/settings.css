@@ -1,7 +1,7 @@
 /* sae viewer: the settings card in the task header, the Settings tab (Task, Project, Global),
    the routing panel, the model lists and the [?] popover. Colors come from app.css (--c*, --e-*). */
 .card{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin-top:12px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--s1);font-size:12px}
-.card>div{display:flex;align-items:center;gap:6px}.card span{color:var(--ink3)}.card b{font-weight:500}
+.card>div{display:flex;flex-wrap:wrap;align-items:center;gap:6px;max-width:100%}.card span{color:var(--ink3)}.card b{font-weight:500;overflow-wrap:anywhere}
 .card select{height:22px;padding:0 4px;font-size:12px;border-color:var(--line);background:var(--s1)}
 .card label{display:flex;align-items:center;gap:3px;color:var(--ink)}.card input{margin:0;accent-color:var(--acc)}
 .card .smsg{flex-basis:100%;padding:0}.card .smsg:empty{display:none}
@@ -54,11 +54,10 @@ textarea.stk,pre.stk{width:100%;max-width:720px;margin:0;padding:8px 10px;border
 textarea.stk{resize:vertical}pre.stk.ro{background:var(--bg);color:var(--ink2)}
 .stkb{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
 /* [NO-SANDBOX-VISIBLE]: the bypass line in the settings card */
-.card .byp{flex-basis:100%;color:var(--park);white-space:normal}
+.card .byp{display:block;flex-basis:100%;color:var(--park);overflow-wrap:anywhere}
 /* [?] popover */
 .pop{position:fixed;z-index:30;width:min(400px,calc(100% - 24px));max-height:calc(100vh - 24px);overflow-y:auto;background:var(--s2);border:1px solid var(--line2);border-radius:6px;padding:10px 12px;font-size:12px;line-height:1.5;color:var(--ink2);box-shadow:0 6px 24px rgba(0,0,0,.25)}
 .pop b{color:var(--ink);font-weight:600}.pop p{margin:0 0 6px}.pop p:last-child{margin:0}.pop table{margin:4px 0 6px}
 .pop td{border-top:1px solid var(--line);padding:4px 6px 4px 0;vertical-align:top}.pop td:first-child{font-family:var(--mono);color:var(--ink);white-space:nowrap}
 @media (max-width:860px){
-.srow{grid-template-columns:minmax(0,1fr)}.trow{grid-template-columns:repeat(4,150px)}
-.card{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;white-space:nowrap}}
+.srow{grid-template-columns:minmax(0,1fr)}.trow{grid-template-columns:repeat(4,150px)}}
