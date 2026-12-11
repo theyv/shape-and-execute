@@ -80,8 +80,11 @@
 .note{margin:0 0 12px;color:var(--ink2)}.note.err{color:var(--fail)}
 .tip .w{font-size:12px}
 /* the override dropdown of a node's model label ([JOB-MODEL-OVERRIDE]) */
-.ovm{position:fixed;z-index:35;display:flex;flex-direction:column;gap:8px;width:min(320px,calc(100% - 16px));padding:10px 12px;background:var(--s2);border:1px solid var(--line2);border-radius:6px;font-size:12px;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+.ovm{position:fixed;z-index:35;display:flex;flex-direction:column;gap:8px;width:min(320px,calc(100% - 16px));max-height:calc(100vh - 16px);overflow-y:auto;padding:10px 12px;background:var(--s2);border:1px solid var(--line2);border-radius:6px;font-size:12px;box-shadow:0 6px 24px rgba(0,0,0,.25)}
 .ovm .oh{display:flex;justify-content:space-between;align-items:center;gap:8px}.ovm label{display:flex;flex-direction:column;gap:4px}.ovm select{width:100%;height:28px;padding:0 6px;border:1px solid var(--line2);border-radius:6px;background:var(--s1)}
+.ovm .ofs{border-top:1px solid var(--line);padding-top:8px;display:grid;gap:6px}
+.ovm .ofx{border:0;padding:0;margin:0;min-width:0;display:grid;justify-items:start;gap:6px}
+.ovm .ofpins{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
 .ovm .btn.ic.sm{width:24px}.ovm .om:empty{display:none}.ovm .err{color:var(--fail)}
 @media (max-width:860px){
 .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.kpi:nth-child(4){border-left:0}.kpi:nth-child(n+4){border-top:1px solid var(--line)}.kpi{padding:8px 10px}.kpi b{font-size:16px}.kpi b span{font-size:12px}

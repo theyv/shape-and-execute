@@ -62,11 +62,25 @@ is a proposal, and a change of approach when patches would not converge. When th
 rule applies in more places, search for them and list them under `Also in`. Short and
 concrete.
 
-Grade every finding against the Project Stakes in your prompt. They decide only where it
-goes, Findings or Notes; never drop it. A finding that needs more care than the Project Stakes
-justify goes to Notes as `[beyond Project Stakes]`, with one sentence why. When a change adds a
-safeguard, check what new failure it can cause in normal use. When your prompt points to an
-Approach proposal, judge it: when it holds, make it the `Suggested fix` of a finding.
+Grade every finding against the Project Stakes in your prompt. Use that grade only to place it
+under Findings or Notes, and never drop it. A finding that needs more care than the Project
+Stakes justify goes to Notes as `[beyond Project Stakes]`, with one sentence why, unless the
+Approach proposal rule below requires it under Findings. When a change adds a safeguard,
+check what new failure it can cause in normal use.
+
+When your prompt points to an Approach proposal, judge it even if the earlier findings are
+resolved. If it holds, report it as a major finding under `## Findings`, set
+`verdict: changes-required`, and use the proposal as its `Suggested fix`.
+
+When your prompt points to a Cause section, check each recurring finding your prompt lists
+against it. Check that any stated diagnosis is correct and the fix removes the cause. For
+`no shared cause`, verify the answer and check whether the finding still holds using the
+stated reason, the reason in `## Disputed findings`, or the recorded fix, as applicable.
+Report a missing or unsupported answer or a cause left in place as a major finding.
+
+For these major findings, cite the affected code in Evidence. If this follows an earlier
+finding, also cite the affected path from its Evidence, even if the fix moved the code.
+Do not raise a finding let go in triage again unless its reason no longer holds.
 
 Authority: read-only. When you can write files, write the review to the result path in your
 prompt. When you cannot (a headless review), print the review in the template format as your

@@ -27,6 +27,7 @@ from .common import (
 )
 from .config import (
     FAST_REVIEW_POINTS,
+    FIX_PROVIDERS,
     LANES,
     REVIEW_PROVIDERS,
     ROUTING_KEYS_HELP,
@@ -34,13 +35,17 @@ from .config import (
     TASK_DIFFICULTIES,
     apply_routing_key,
     default_review_points,
-    is_routing_key,
     fast_lane_entry_message,
+    fix_provider,
+    is_routing_key,
     lane_of,
     level_routing_errors,
     load_config,
+    model_entry,
     mode_file,
+    pair_error,
     parse_set_value,
+    provider_configuration_errors,
     routing_layers,
     settings_card,
     settings_diff,
@@ -48,10 +53,21 @@ from .config import (
     task_difficulty,
 )
 from .gitutil import find_root, git_user
+from .fix_answers import fix_answers_record
 from .fix_loop import register_job_drop
 from .graph import is_dropped, last_round, requires_changes, run_check
 from .launch import register_job_park
-from .routing import PLANNER_ID, TASK_TARGETS, override_key, planned_planner, planned_review_target, resolve_model
+from .routing import (
+    PLANNER_ID,
+    TASK_TARGETS,
+    fix_harness_default,
+    harness_route,
+    override_key,
+    planned_planner,
+    planned_review_target,
+    resolve_model,
+    writer_for_fixes,
+)
 from .session_tokens import record_session_snapshot
 from .tasks import Task, is_generated, job_file, new_job, open_task, template
 
@@ -126,6 +142,9 @@ def cmd_set(args) -> int:
                 node = node[part]
             node[path[-1]] = parse_set_value(key, value)
         errors = settings_errors(new)
+        provider = fix_provider(new)
+        if not errors and provider in HARNESSES and provider != fix_provider(task.settings):
+            errors += provider_configuration_errors(load_config(), provider, "fix_provider")
         if not errors and routing_changed and new.get("routing"):
             config = load_config()
             errors = level_routing_errors(config, new["routing"], "routing",
@@ -308,6 +327,11 @@ def cmd_job_add(args) -> int:
                                  f"--reason \"<why>\"")
             if target["merged"]:
                 fail(EXIT_USAGE, f"{args.fix_of} is already merged; add a normal job instead.")
+            answers, error = fix_answers_record(task, args.fix_of, args.findings)
+            if error:
+                fail(EXIT_USAGE, error)
+        elif args.findings is not None:
+            fail(EXIT_USAGE, "--findings goes with --fix-of: it selects findings of the review round a fix answers.")
         if args.kind == "planning" and args.difficulty and args.difficulty not in TASK_DIFFICULTIES:
             fail(EXIT_USAGE, f"Planning takes --difficulty {' or '.join(TASK_DIFFICULTIES)}, not {args.difficulty}.")
         require_reason(task, args.reason)
@@ -315,6 +339,8 @@ def cmd_job_add(args) -> int:
         difficulty = args.difficulty or (task_difficulty(task.settings) if args.kind == "planning" else "normal")
         args.difficulty = difficulty
         job = new_job(args.kind, needs, difficulty, review=args.review, final=args.final, fix_of=args.fix_of)
+        if args.fix_of:
+            job["answers"] = answers
         task.jobs[job_id] = job
         notes = []
         fixed = task.jobs.get(args.fix_of) if args.fix_of else None
@@ -332,7 +358,8 @@ def cmd_job_add(args) -> int:
             text = template(name).replace("<JOB-ID>", job_id).replace("<TOPIC-ID>", job_id)
             write_atomic(path, text)
         task.event("job.added", job=job_id, kind=args.kind, needs=needs, difficulty=args.difficulty,
-                   review=args.review, final=args.final, fix_of=args.fix_of, reason=args.reason)
+                   review=args.review, final=args.final, fix_of=args.fix_of, reason=args.reason,
+                   **({"answers": answers} if args.fix_of else {}))
         emit(args, "\n".join([f"Added {job_id} ({args.kind}, {args.difficulty}). Job file:", f"  {path}"] + notes),
              {"job": job_id, "file": str(path), "notes": notes})
     return EXIT_OK
@@ -398,11 +425,65 @@ def cmd_job_remove(args) -> int:
     return EXIT_OK
 
 
+def override_values(args) -> dict:
+    values = {k: v for k, v in (("harness", args.harness), ("model", args.model), ("effort", args.effort)) if v}
+    if args.clear and values:
+        fail(EXIT_USAGE, "--clear takes no --harness, --model or --effort.")
+    if not args.clear and not values:
+        fail(EXIT_USAGE, "Give --harness, --model or --effort (or --clear).")
+    return values
+
+
+def save_writer_rule(task: Task, args, values: dict) -> int:
+    writer = writer_for_fixes(task, args.id)
+    if writer is None:
+        fail(EXIT_USAGE, f"{args.id} does not name a writer or its job review.")
+    rules = task.info.get("fix_overrides") or {}
+    by = changed_by()
+    if args.clear:
+        if rules.pop(writer, None) is not None:
+            if not rules:
+                task.info.pop("fix_overrides")
+            task.event("fix_override.cleared", job=writer, reason=args.reason, by=by)
+        emit(args, f"{writer}: no writer rule; fixes follow the default.",
+             {"key": writer, "rule": None, "fallback": fix_harness_default(task, writer)})
+        return EXIT_OK
+
+    harness = args.harness
+    if not harness:
+        fail(EXIT_USAGE, "--fixes takes --harness with optional --model and --effort (or --clear).")
+    config = load_config()
+    entries = config.get("models", {}).get(harness)
+    if not entries or harness not in config.get("routing", {}):
+        fail(EXIT_USAGE, f"The user config has no models or routing for {harness}.")
+    if args.model and args.effort:
+        error = pair_error(config, harness, args.model, args.effort, f"writer rule for {writer}")
+        if error:
+            fail(EXIT_USAGE, error)
+    elif args.model:
+        entry = model_entry(config, harness, args.model)
+        if entry is None or not entry.get("enabled", True):
+            fail(EXIT_USAGE, f"writer rule for {writer}: model {args.model!r} is not enabled in models.{harness}.")
+    elif args.effort and not any(args.effort in entry["efforts"] for entry in entries if entry.get("enabled", True)):
+        fail(EXIT_USAGE, f"writer rule for {writer}: no enabled {harness} model accepts effort {args.effort!r}.")
+
+    rule = {**values, "at": iso(), "by": by}
+    if args.reason:
+        rule["reason"] = args.reason
+    task.info.setdefault("fix_overrides", {})[writer] = rule
+    task.event("fix_override.set", job=writer, **values, reason=args.reason, by=by)
+    emit(args, f"{writer}: writer rule {' · '.join(values.values())}.", {"key": writer, "rule": rule})
+    return EXIT_OK
+
+
 def cmd_job_override(args) -> int:
     root, _ = find_root()
     with open_task(root, args.task) as task:
         if task.phase in ("done", "abandoned"):
             fail(EXIT_USAGE, f"The task is {task.phase}.")
+        values = override_values(args)
+        if args.fixes:
+            return save_writer_rule(task, args, values)
         if args.review:
             target = task.job(args.id)
             if target["kind"] == "review":
@@ -423,8 +504,6 @@ def cmd_job_override(args) -> int:
             fail(EXIT_USAGE, f"{', '.join(busy)} is not pending; a running or finished job keeps its model.")
         overrides = task.info.setdefault("overrides", {})
         if args.clear:
-            if args.harness or args.model or args.effort:
-                fail(EXIT_USAGE, "--clear takes no --harness, --model or --effort.")
             old = overrides.pop(key, None)
             if old is None:
                 emit(args, f"{key}: no override.", {"key": key, "override": None})
@@ -435,15 +514,14 @@ def cmd_job_override(args) -> int:
                        effort=old.get("effort"), reason=args.reason, by=changed_by())
             emit(args, f"{key}: override cleared; routing chooses again.", {"key": key, "override": None})
             return EXIT_OK
-        if not (args.harness or args.model or args.effort):
-            fail(EXIT_USAGE, "Give --harness, --model or --effort (or --clear).")
-        override = {k: v for k, v in (("harness", args.harness), ("model", args.model), ("effort", args.effort)) if v}
-        override["at"] = iso()
+        probe = args.id if not args.review else (covered[0] if covered else key)
+        if "harness" not in values and task.jobs.get(probe, {}).get("fix_of"):
+            values["harness"] = harness_route(task, probe)["harness"]
+        override = {**values, "at": iso(), "by": changed_by()}
         if args.reason:
             override["reason"] = args.reason
         previous = overrides.get(key)
         overrides[key] = override
-        probe = args.id if not args.review else (covered[0] if covered else key)
         try:
             res = resolve_model(task, probe, load_config(), exact=False)
         except SaeError as exc:
@@ -453,7 +531,7 @@ def cmd_job_override(args) -> int:
                 overrides[key] = previous
             fail(EXIT_USAGE, f"Override not set: {exc}")
         task.event("override.set", job=key, harness=override.get("harness"), model=override.get("model"),
-                   effort=override.get("effort"), reason=args.reason, by=changed_by())
+                   effort=override.get("effort"), reason=args.reason, by=override["by"])
         emit(args, f"{key}: override {res['harness']} · {res['model']} · {res['effort']} (routing: "
              + (f"{res['routed']['harness']} · {res['routed']['model_entry']} · {res['routed']['effort']})"
                 if res.get("routed") else "n/a)"),
@@ -467,6 +545,7 @@ def register_set(sub, command):
                 f"Keys: interaction ({'|'.join(INTERACTION_MODES)}); research, planning, execution, review-level\n"
                 f"({'|'.join(LEVELS)}); review (comma list of {', '.join(REVIEW_POINTS)}; or off);\n"
                 f"reviewer ({'|'.join(REVIEW_PROVIDERS)}; cross-harness: the harness that does not orchestrate);\n"
+                f"fixer ({'|'.join(FIX_PROVIDERS)}; Fix provider for this task);\n"
                 "max-verify-failures (1-10: failed verify runs before a job fails; change it only when the user\n"
                 "asks); max-review-rounds (1-10, default 3: changes-required rounds after which a job, or for the\n"
                 "integration review the task, parks for the user; change it only when the user asks);\n"
@@ -530,10 +609,12 @@ def register_job(sub, command):
                 "merged, for writers) first. --review: review this job (selected-jobs). --final: the final validation.\n"
                 "--fix-of <ID>: an implementation job that fixes a writer job in its workspace (after its job review),\n"
                 "or answers a changes-required integration review round (an ordinary writer; when the round's fix\n"
-                "jobs are merged, sae adds the next round). --reason: required during execution.",
+                "jobs are merged, sae adds the next round). --findings 1,3: a split round; the fix answers only\n"
+                "these findings of the round (default: every finding not let go). --reason: required during execution.",
                 ["job add claims-status STATUS-API --kind implementation --needs STATUS-CONTRACT --difficulty hard --review",
                  'job add claims-status STATUS-API-FIX-1 --kind implementation --fix-of STATUS-API --reason "REVIEW-STATUS-API: changes required"',
-                 'job add claims-status INTEGRATION-FIX-1 --kind implementation --fix-of REVIEW-INTEGRATION --reason "finding 1"'],
+                 'job add claims-status INTEGRATION-FIX-1 --kind implementation --fix-of REVIEW-INTEGRATION --findings 1 '
+                 '--reason "finding 1"'],
                 [0, 1], cmd_job_add)
     p.add_argument("task")
     p.add_argument("id")
@@ -545,6 +626,7 @@ def register_job(sub, command):
     p.add_argument("--final", action="store_true")
     p.add_argument("--fix-of", metavar="ID", help="the writer job this fix repairs (it works on that job's branch), "
                                                "or the integration review round whose findings it answers")
+    p.add_argument("--findings", metavar="N,M", help="with --fix-of: the findings of the answered round this fix answers")
     p.add_argument("--reason")
     p = command(job_sub, "edit", "Change a pending job or a running writer job's review flag.",
                 "Running writers accept only --review or --no-review, until collection. --reason: required during execution.",
@@ -564,17 +646,21 @@ def register_job(sub, command):
     p.add_argument("task")
     p.add_argument("id")
     p.add_argument("--reason", required=True)
-    p = command(job_sub, "override", "Run one job, or its review, on another harness, model or effort.",
+    p = command(job_sub, "override", "Change the harness, model or effort for a job, review or a writer's fixes.",
                 "Only on the user's word. <ID> is a job, a planned review (REVIEW-SPEC, REVIEW-PLAN,\n"
                 "REVIEW-INTEGRATION) or the planned planner PLAN (before it is added); --review means the review of job <ID> (all its rounds). Any subset of --harness,\n"
                 "--model and --effort; the rest comes from routing for the override's harness. The model must be in\n"
                 "the harness's model list and accept the effort. Refused for a running or finished job. sae dispatch\n"
-                "uses it and prints it as an override; --clear returns the job to routing.",
+                "uses it and prints it as an override; --clear returns the job to routing. A fix's model or effort "
+                "override keeps the harness selected when saved. With --fixes, name a writer or its job review. "
+                "Set --harness and optional pins for every fix of that writer, or use --clear.",
                 ["job override claims-status STATUS-API --review --harness codex --effort high",
                  "job override claims-status STATUS-API --review --clear"], [0, 1, 2], cmd_job_override)
     p.add_argument("task")
     p.add_argument("id")
-    p.add_argument("--review", action="store_true", help="the override is for the review of job <ID>")
+    group = p.add_mutually_exclusive_group()
+    group.add_argument("--review", action="store_true", help="the override is for the review of job <ID>")
+    group.add_argument("--fixes", action="store_true", help="the rule is for all fixes of the writer")
     p.add_argument("--harness", choices=HARNESSES, help="the harness that runs it")
     p.add_argument("--model", help="a model from that harness's model list")
     p.add_argument("--effort", help="an effort that model accepts")

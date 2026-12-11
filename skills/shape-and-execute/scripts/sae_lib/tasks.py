@@ -148,6 +148,7 @@ class Task:
         self.state: dict = {}
         self.settings: dict = {}
         self.new_events: list[dict] = []
+        self._settings_edits: dict | None = None
         self.dirty = False
         self.saved = False
         self.writable = True    # False: opened read-only; save() refuses ([READ-ONLY-COMMANDS])
@@ -211,6 +212,7 @@ class Task:
         """Reads state and settings. A writing load also logs an external settings change; a
         read-only load never does ([READ-ONLY-COMMANDS])."""
         self.state = read_json(self.state_path)
+        self._settings_edits = None
         try:
             settings = read_json(self.settings_path)
         except FileNotFoundError:
@@ -233,6 +235,8 @@ class Task:
             self.dirty = True
 
     def event(self, type_: str, **fields) -> None:
+        if type_ == "settings.changed":
+            self._settings_edits = None
         self.new_events.append({"at": iso(), "type": type_, **fields})
         self.dirty = True
 
@@ -249,6 +253,19 @@ class Task:
                 with contextlib.suppress(json.JSONDecodeError):
                     events.append(json.loads(line))
         return events + self.new_events
+
+    def setting_actor(self, key: str, value) -> str | None:
+        """The actor who set the current value, when a settings event records it."""
+        if self._settings_edits is None:
+            self._settings_edits = {}
+            for event in self.events():
+                if event["type"] == "settings.changed":
+                    for name, (_, new) in event["changes"].items():
+                        self._settings_edits[name] = (new, event.get("by"))
+        edit = self._settings_edits.get(key)
+        if edit is None:
+            return None
+        return edit[1] if edit[0] == value else "external"
 
     def save(self) -> None:
         if not self.writable:

@@ -16,10 +16,11 @@ var SX={tab:LSg("sae-stab")||"task",h:LSg("sae-harness")||"claude",cur:null,draf
  SXFB={easy:"mechanical"}, // an optional column → the column whose cell it uses when no level sets it (FALLBACK_COLUMNS in config.py)
  SXPHN={research:"research jobs",planning:"the planner; its difficulty is the task difficulty",execution:"implementation, integration and validation jobs",review:"job reviews take their job's difficulty; spec, plan and integration reviews take the task difficulty"},
  SXHN={claude:"Claude",codex:"Codex"},SXPROV=[["claude","claude"],["codex","codex"],["cross-harness","cross-harness"]],
+ SXFIX=[["inherit-job","Inherit job"],...Object.entries(SXHN)],
  // one row per setting: the `sae set` key → its path in settings.json and in `defaults`, and its key in the server's `sources`
  SXR={interaction:{p:["interaction"],f:"interaction"},research:{p:["levels","research"],f:"levels.research"},planning:{p:["levels","planning"],f:"levels.planning"},
   execution:{p:["levels","execution"],f:"levels.execution"},"review-level":{p:["levels","review"],f:"levels.review"},review:{p:["review","points"],f:"review.points"},
-  reviewer:{p:["review","provider"],f:"review.provider"},"max-verify-failures":{p:["max_verify_failures"],f:"max_verify_failures"},"max-review-rounds":{p:["max_review_rounds"],f:"max_review_rounds"},"task-difficulty":{p:["task_difficulty"],f:"task_difficulty"}},
+  reviewer:{p:["review","provider"],f:"review.provider"},fixer:{p:["fix_provider"],f:"fix_provider"},"max-verify-failures":{p:["max_verify_failures"],f:"max_verify_failures"},"max-review-rounds":{p:["max_review_rounds"],f:"max_review_rounds"},"task-difficulty":{p:["task_difficulty"],f:"task_difficulty"}},
  SXLV=[["research","Research level"],["planning","Planning level"],["execution","Execution level"],["review-level","Review level"]],
  sxClone=o=>o==null?o:JSON.parse(JSON.stringify(o)),
  sxGet=(o,p)=>p.reduce((n,k)=>n&&typeof n==="object"?own(n,k):undefined,o),
@@ -48,6 +49,7 @@ var SXMODE={
  integration:"<p><b>integration</b> — after every job has merged, one review of the whole change. Fixes get another round. The task cannot finish while it says changes-required.</p>",
  "jobs-mode":"<p><b>Which jobs get a review</b></p>"+sxT([["agent-selected jobs","only jobs the planner flags as risky. The plan card lists them before you approve. Stored as <code>selected-jobs</code>."],["all jobs","every implementation job, flagged or not. Slower and costlier; for risky or unfamiliar code. Stored as <code>all-jobs</code>."]]),
  provider:"<p><b>Review provider</b> — which harness reviews. The review model comes from that harness's review table.</p>"+sxT([["claude","Claude reviews."],["codex","Codex reviews."],["cross-harness","the other harness reviews: Codex when Claude orchestrates, Claude when Codex does. A second model family does not share the author's blind spots. When the other harness's CLI fails, the review runs in the orchestrator's harness."]]),
+ fixer:"<p><b>Fix provider</b> — which harness runs fixes. Inherit job follows the writer’s last dispatch, or the orchestrator when the writer has no attempt or the fix answers an integration review. The selected harness’s routing table supplies model and effort. A writer rule or an individual fix override can take priority.</p><p>Project and Global set defaults for new tasks.</p>",
  verify:"<p><b>Tests verify limit</b> — how many failed runs of the job's <code>verify</code> commands (its tests and checks) a job may have before sae marks it failed and stops it. It counts test runs, not review rounds: those are Max review rounds. An integer from 1 to 10.</p>",
  rounds:"<p><b>Max review rounds</b> — how many review rounds may say changes-required before the work parks for you: the job, for a job review; the whole task, for the integration review. Each fix job before that gets another round. An integer from 1 to 10; 3 when a task has no value.</p>",
  // [ASK-SETTING-TEXT]: written for the owner
@@ -55,7 +57,7 @@ var SXMODE={
   sxT([["default","on or off by the interaction mode, as above; follows a change of the mode."],["on","always on."],["off","always off."]])+"<p>Parked jobs and holds show without it.</p>",
  difficulty:"<p><b>Task difficulty</b> — the column of the routing tables that the planner and the spec, plan and integration reviews use. Job reviews take their own job's difficulty (a mechanical or easy job counts as normal).</p>"+sxT([["normal","most tasks."],["hard","a large or risky task: the planner and those reviews run on the hard column."]]),
  routing:"<p><b>Routing</b> — which model and effort run a job. One table per phase: rows are the levels set above, columns the difficulty the planner gives each job. Planning and reviews take only normal and hard, so their mechanical and easy cells are not used. An easy cell that no level sets uses the mechanical cell of its row; setup mode proposes the easy column.</p><p>Changes apply from the next dispatch. Running jobs keep their model.</p>",
- harness:"<p><b>Claude | Codex</b> — each harness has its own model list, tiers and tables. Jobs run on the orchestrator's harness; reviews on the harness the review provider names.</p>",
+ harness:"<p><b>Claude | Codex</b> — each harness has its own model list, tiers and tables. Writers use the orchestrator’s harness by default. Review provider and Fix provider control their own jobs.</p>",
  tiers:"<p><b>Tiers</b> — four presets, L1 to L4, each a model · effort, colored by number: L1 blue, L2 yellow, L3 orange, L4 red. Two ways to set routes:</p>"+sxT([["Tiers mode","the default. Every cell points to a tier; change a tier once, and every cell that points to it follows."],["Free mode","each cell has its own model · effort, for finer control; the tiers are greyed out."]])+"<p>The two modes are independent: a cell keeps both its tier and its own model · effort, the switch picks which one counts, and a change in one mode never affects the other. Switching to Free mode copies each tier's model · effort into the cells that have none (below Global, on this level), so the switch alone changes no route.</p>",
  models:"<p><b>Models</b> — the models offered in tiers and tables, lightest first. The order sets the colors: blue, yellow, orange, red, purple, brown. A family entry always means the newest version; sae resolves it at dispatch. Pin an older version only when you need it.</p>"+sxT([["checkbox","ticked: offered in tiers and tables. Unticked: kept in the list (and its color), not offered."],["↑ ↓","change the order, and so the colors."],["✕","remove the entry."]])+"<p>A cell or tier that uses a removed or unticked model shows \"(not in list)\" with a red dashed outline; Save waits until it changes.</p>",
  claudeold:"<p><b>Claude: families only</b> — the Agent tool accepts only family names and always runs the newest version of the family. \"Add family\" offers every Claude family sae knows that is not in the list. A family removed here comes back with its efforts; a new one takes the efforts of the families listed.</p>",
@@ -84,10 +86,11 @@ var sxData=()=>SX.cur&&SX.cur.key===S.repo+"|"+S.task?SX.cur:null,
 
 /* the value of a setting on one level; Project and Task fall back like `sae new` does */
 function sxVal(sc,k){var r=SXR[k],t=T(),c=sxSaved(),v;
-  if(sc==="task"){var s=t&&settingsOf(t);if(!s)return undefined;if(k==="max-verify-failures")return vlimit(t,s);if(k==="max-review-rounds")return rlimit(t,s);if(k==="task-difficulty")return s.task_difficulty||"normal";return sxGet(s,r.p)}
-  if(sc==="project"&&(v=sxGet(sxProj().defaults,r.p))!==undefined)return v;
-  v=sxGet((sc==="global"?sxConf():c||{}).defaults,r.p);
-  return v===undefined&&t?k==="max-verify-failures"?t.settings_default_max_verify_failures:k==="max-review-rounds"?t.settings_default_max_review_rounds||3:v:v}
+  if(sc==="task"){var s=t&&settingsOf(t);if(!s)return undefined;if(k==="max-verify-failures")return vlimit(t,s);if(k==="max-review-rounds")return rlimit(t,s);if(k==="task-difficulty")return s.task_difficulty||"normal";v=sxGet(s,r.p)}
+  else if(sc!=="project"||(v=sxGet(sxProj().defaults,r.p))===undefined)v=sxGet((sc==="global"?sxConf():c||{}).defaults,r.p);
+  if(v!==undefined)return v;
+  if(k==="fixer")return "inherit-job";
+  return t?k==="max-verify-failures"?t.settings_default_max_verify_failures:k==="max-review-rounds"?t.settings_default_max_review_rounds||3:undefined:undefined}
 // where a value comes from: "" on Global, else [source, reset key]
 function sxSrc(sc,k){if(sc==="global")return null;
   if(sc==="project")return sxGet(sxProj().defaults,SXR[k].p)!==undefined?"project":"global";
@@ -153,6 +156,7 @@ function sxDefaults(sc){var ro=sc==="task"&&sxRO(),v=k=>sxVal(sc,k),tg=k=>sxTag(
    sxRow("Review points","points",'<div class="cbs">'+["spec","plan","jobs","integration"].map(p=>'<span class="cb"><label><input type="checkbox" data-act="sxp" data-k="'+K(p)+'"'+((p==="jobs"?jobs:pts.includes(p))?" checked":"")+(ro?" disabled":"")+">"+p+"</label>"+sxHelp(p)+"</span>").join("")+"</div>"+
     (jobs?'<div class="jsub"><span class="note">jobs:</span>'+sxSeg("sxv",K("jobs"),[["selected-jobs","agent-selected jobs"],["all-jobs","all jobs"]],jobs,ro,"Which jobs get a review")+sxHelp("jobs-mode")+"</div>":""),tg("review"))+
    sxRow("Review provider","provider",sxSeg("sxv",K("reviewer"),SXPROV,v("reviewer"),ro,"Review provider"),tg("reviewer"))+
+   sxRow("Fix provider","fixer",sxSeg("sxv",K("fixer"),SXFIX,v("fixer"),ro,"Fix provider"),tg("fixer"))+
    (sc!=="project"?sxRow("Tests verify limit","verify",'<input type="number" min="1" max="10" step="1" data-act="sxn" data-k="'+K("max-verify-failures")+'" value="'+esc(v("max-verify-failures"))+'" aria-label="Failed verify runs before a job fails"'+(ro?" disabled":"")+">",tg("max-verify-failures"))+
     sxRow("Max review rounds","rounds",'<input type="number" min="1" max="10" step="1" data-act="sxn" data-k="'+K("max-review-rounds")+'" value="'+esc(v("max-review-rounds"))+'" aria-label="Changes-required review rounds before the work parks"'+(ro?" disabled":"")+">",tg("max-review-rounds")):"")+
    (sc==="task"?sxRow("Task difficulty","difficulty",sxSeg("sxv",K("task-difficulty"),[["normal","normal"],["hard","hard"]],v("task-difficulty"),ro,"Task difficulty"),tg("task-difficulty")):"")+

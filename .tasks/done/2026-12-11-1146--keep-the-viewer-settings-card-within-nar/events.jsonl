@@ -1,0 +1,3 @@
+{"at": "2026-12-11T11:46:05+01:00", "type": "task.created", "title": "Keep the viewer settings card within narrow windows", "author": "theyv"}
+{"at": "2026-12-11T11:46:05+01:00", "type": "session.snapshot", "command": "new", "phase_before": null, "phase": "shaping", "harness": "codex", "session": "01a264b4-ee34-76c2-88fc-58ff18b931ab", "total": 48758}
+{"at": "2026-12-11T13:07:06+01:00", "type": "task.abandoned", "reason": "Implemented directly in the working tree. Verified the settings card in Chrome at 320–1200 px. The test suite passed with 469 passed and 3 skipped."}

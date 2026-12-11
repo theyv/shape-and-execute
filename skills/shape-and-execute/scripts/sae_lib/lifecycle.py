@@ -11,6 +11,8 @@ import subprocess
 from pathlib import Path
 
 from .common import (
+    CONFIG_HINT,
+    EXIT_CONFIG,
     EXIT_GATE,
     EXIT_GIT,
     EXIT_OK,
@@ -30,7 +32,16 @@ from .common import (
     write_atomic,
     write_json,
 )
-from .config import FAST_MODE_FILE, cfg, fast_lane_entry_message, load_config, new_task_settings, require_harness, settings_card
+from .config import (
+    FAST_MODE_FILE,
+    cfg,
+    fast_lane_entry_message,
+    load_config,
+    new_task_settings,
+    require_harness,
+    settings_card,
+    validate_config,
+)
 from .gitutil import find_root, git, git_ok, git_user, run
 from .graph import fix_target, is_dropped, parallel_possible
 from .markdown import split_frontmatter
@@ -40,7 +51,7 @@ from .fix_loop import fix_loop_report_lines
 from .prompts import REVIEW_OUTPUT_SUFFIX
 from .findings import finding_stem, open_findings_everywhere
 from .reviews import check_finish_gates, finish_merges, merge_job
-from .routing import resolve_model
+from .routing import FixRoutingError, resolve_model
 from .session_tokens import record_session_snapshot, snapshot_event
 from .tasks import (
     CLOSED_PHASES,
@@ -215,13 +226,20 @@ def cmd_start(args) -> int:
 
 
 def check_models(task: Task, config: dict | None) -> None:
-    """Resolves the model of every pending job before `sae start` changes anything: a config
-    that cannot route the task fails here, not after the task worktree exists."""
+    """Preflight pending routes. Recoverable errors stay on their individual fix entries."""
+    fix_errors = False
     for job_id, job in task.jobs.items():
         if job["status"] == "pending":
             if config is None:
                 cfg(config, "routing")
-            resolve_model(task, job_id, config, exact=False)
+            try:
+                resolve_model(task, job_id, config, exact=False)
+            except FixRoutingError:
+                fix_errors = True
+    if fix_errors:
+        errors = validate_config(config)
+        if errors:
+            fail(EXIT_CONFIG, "Invalid user config:\n  " + "\n  ".join(errors) + f"\n{CONFIG_HINT}")
 
 
 def where_it_runs(task: Task) -> str:

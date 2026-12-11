@@ -332,6 +332,7 @@ class LiveStateTests(GraphCardsCase):
         nxt = [p for p in data["planned_reviews"] if p["id"] == "REVIEW-CORE-2"]
         self.assertEqual([(p["round"], p["key"], p["like"]) for p in nxt], [(2, "REVIEW-CORE", "REVIEW-CORE")])
         self.assertNotIn("error", data["routing"]["REVIEW-CORE-2"])
+        self.assertEqual(data["fix_writers"]["REVIEW-CORE-2"], "CORE")
         self.assertRegex(out["svg"], r'class="rw t-planned planned"[^>]*>.*?data-act="ovr" data-id="REVIEW-CORE-2"')
         # the fix parks: the card's badge and its red frame
         sb.work(fix_ws, "fix.txt", "fix\n", "CORE-FIX-1: work")

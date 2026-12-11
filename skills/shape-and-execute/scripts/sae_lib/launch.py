@@ -25,7 +25,7 @@ from pathlib import Path
 from .common import EXIT_OK, EXIT_USAGE, WRITER_KINDS, SaeError, changed_by, emit, fail, iso, sae_prefix
 from .gitutil import find_root
 from .prompts import CLAUDE_RESULT_TEXT, review_output_file, review_output_tokens
-from .routing import PLANNER_ID, job_context, override_key, resolve_model
+from .routing import PLANNER_ID, FixRoutingError, harness_route, job_context, override_key, resolve_model
 from .tasks import Task, open_task, result_file
 
 BYPASS_REQUESTED = "bypass requested"
@@ -212,6 +212,8 @@ def routing_exception(task: Task, job_id: str, config: dict, model: dict, harnes
     elif harness_flag or provider_flag:
         try:
             natural = resolve_model(task, job_id, config, exact=False)
+        except FixRoutingError as exc:
+            natural = exc.routing
         except SaeError:
             return None
         requested = route_of(natural)
@@ -224,7 +226,7 @@ def routing_exception(task: Task, job_id: str, config: dict, model: dict, harnes
 
 
 def route_text(route: dict) -> str:
-    return " · ".join(str(route.get(k)) for k in ("harness", "model", "effort"))
+    return " · ".join(route.get(k) or "unavailable" for k in ("harness", "model", "effort"))
 
 
 def exception_text(exception: dict) -> str:
@@ -256,8 +258,7 @@ def exception_report_lines(task: Task) -> list[str]:
 # ------------------------------------------------------------------ bypass line
 
 def bypass_jobs(task: Task) -> list[str]:
-    """Non-review jobs that start, or started, on the other harness: an override with the other
-    harness (routing itself keeps them on the orchestrator) or an attempt with a bypass request."""
+    """Non-review jobs that route to the other harness or already requested a bypass."""
     orchestrator = task.info.get("orchestrator_harness")
     if not orchestrator:
         return []
@@ -266,7 +267,10 @@ def bypass_jobs(task: Task) -> list[str]:
     for job_id, job in task.jobs.items():
         if job["kind"] == "review":
             continue
-        harness = (overrides.get(override_key(task, job_id)) or {}).get("harness")
+        if job.get("fix_of"):
+            harness = harness_route(task, job_id)["harness"] if job["status"] == "pending" else None
+        else:
+            harness = (overrides.get(override_key(task, job_id)) or {}).get("harness")
         if (harness and harness != orchestrator) or any(
                 (a.get("launch") or {}).get("request") == BYPASS_REQUESTED for a in job["attempts"]):
             found.append(job_id)

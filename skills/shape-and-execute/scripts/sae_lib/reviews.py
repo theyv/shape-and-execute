@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 from .common import (
@@ -27,6 +28,7 @@ from .common import (
 )
 from .config import cfg, load_config, max_review_rounds, max_verify_failures
 from .findings import close_resolved, resolution_notes
+from .fix_answers import missing_cause, proposal_judged_by
 from .fix_loop import EXECUTE_MD, accept_line, changes_required_lines, close_anyway_command, fix_job_command
 from .gitutil import find_root, git, run
 from .graph import (
@@ -46,6 +48,7 @@ from .markdown import md_section, split_frontmatter, strip_html_comments
 from .park_story import INTEGRATION, PARK_OPENING, approach_proposal_line, mark_limit_park
 from .launch import command_tokens
 from .prompts import harness_output_files
+from .review_findings import recurring_findings, recurrence_lines
 from .routing import override_key, resolve_model
 from .session_tokens import record_session_snapshot
 from .tasks import Task, as_list, job_meta, open_task, parked_reason, result_file
@@ -112,6 +115,21 @@ def review_mark(task: Task, job_id: str) -> dict | None:
 
 def review_due(task: Task, job_id: str) -> bool:
     return bool((review_mark(task, job_id) or {}).get("reviewed"))
+
+
+def integration_review_enabled(task: Task) -> bool:
+    return task.phase == "executing" and INTEGRATION in task.settings["review"]["points"]
+
+
+def proposal_review(task: Task, job_id: str) -> str | None:
+    """[CAUSE-CHECK]: the target whose next review round judges an Approach proposal of the job:
+    the target of a fix of a review round, or the job itself when its review is due; None when no
+    review of the same target follows."""
+    target = proposal_judged_by(task, job_id)
+    if target == INTEGRATION and not integration_review_enabled(task):
+        return None
+    # Job review settings gate the first round. An open job review continues after its fix.
+    return target or (job_id if review_due(task, job_id) else None)
 
 
 def planned_reviews(task: Task, config: dict | None = None) -> list[dict]:
@@ -190,7 +208,7 @@ def next_review_rounds(task: Task, config: dict | None = None) -> list[dict]:
             number = (job.get("review_rounds") or 0) + 1
             plan(f"REVIEW-{job_id}-{number}", job_id, number, rounds[-1], [job_id] + fixes, [])
     rounds = review_rounds(task, "integration")
-    if "integration" in task.settings["review"]["points"] and rounds and unaccepted_changes(jobs[rounds[-1]]):
+    if integration_review_enabled(task) and rounds and unaccepted_changes(jobs[rounds[-1]]):
         fixes = round_fixes(task, rounds[-1])
         if any(not jobs[i]["merged"] for i in fixes):
             number = (jobs[rounds[-1]].get("round") or len(rounds)) + 1
@@ -318,7 +336,7 @@ def materialize_integration_review(task: Task, out: list[str]) -> None:
     writer job is merged; the next round when the fix jobs of a changes-required round are
     merged (limited to its findings), or when a writer merged after a passed round (limited to
     the new changes). Each round needs every writer job; the final validation needs the round."""
-    if "integration" not in task.settings["review"]["points"] or task.phase != "executing":
+    if not integration_review_enabled(task):
         return
     jobs = task.jobs
     writers = live_writers(task)  # [JOB-DROP]: rounds ignore dropped jobs
@@ -556,6 +574,9 @@ def cmd_collect(args) -> int:
                              "failed: run the IF IT FAILS line that dispatch printed.")
         meta, body = split_frontmatter(text)
         status, summary, fields = interpret_result(job["kind"], meta, path)
+        refused = missing_cause(task, job_id, status, body)
+        if refused:  # [CAUSE-REQUIRED]: before any change, so the fix stays running and unmerged
+            fail(EXIT_GATE, refused)
         disputed = disputed_findings(body)
         attempt = job["attempts"][-1] if job["attempts"] else {}
         attempt.update({"ended": iso()})
@@ -579,10 +600,11 @@ def cmd_collect(args) -> int:
         if disputed:
             out.append(f"{disputed} disputed finding{'s' if disputed > 1 else ''}: settle "
                        f"{'them' if disputed > 1 else 'it'} ({EXECUTE_MD}, Disputed findings). Read {path}.")
-        proposal = approach_proposal_line(path, body) if status == "done" else None
-        if proposal:  # [FIX-WORKER], audit 2026-11-20 proposal 3
+        proposal = approach_proposal_line(path, body, proposal_review(task, job_id)) if status == "done" else None
+        if proposal:  # [FIX-WORKER], [CAUSE-CHECK], audit 2026-11-20 proposal 3
             out.append(proposal)
         code = EXIT_OK
+        recurring: list[str] = []
         task.event("job.collected", job=job_id, attempt=attempt.get("n"), status=status, summary=summary,
                    tokens=attempt.get("tokens"), duration_s=attempt.get("duration_s"), disputed=disputed)
         if task.phase == "executing":
@@ -600,7 +622,8 @@ def cmd_collect(args) -> int:
         elif status == "done":
             job["status"] = "done"
             if job["kind"] == "review":
-                code = apply_review(task, job_id, config, out)
+                code = apply_review(task, job_id, text, config, out)
+                recurring = list(recurrence_lines(job.get("recurring_findings", [])))
         elif status == "failed":
             job["status"] = "failed"
         else:
@@ -611,7 +634,11 @@ def cmd_collect(args) -> int:
         materialize_integration_review(task, out)
         emit(args, "\n".join(out), {"job": job_id, "status": job["status"], "summary": summary, "exit": code,
                                     "disputed": disputed, "approach_proposal": bool(proposal),
-                                    "messages": out[1:]})
+                                    "messages": out[1:] + recurring})
+        if not args.json:
+            # Keep the existing status and park guidance together on stdout.
+            for line in recurring:
+                print(line, file=sys.stderr)
     return code
 
 
@@ -662,9 +689,11 @@ def collect_checked_job(task: Task, job_id: str, meta: dict, config: dict | None
     return EXIT_OK
 
 
-def apply_review(task: Task, review_id: str, config: dict | None, out: list[str]) -> int:
+def apply_review(task: Task, review_id: str, text: str, config: dict | None, out: list[str]) -> int:
     review = task.jobs[review_id]
     target, verdict = review.get("target"), review.get("verdict")
+    if target == "integration" or target in task.jobs:
+        review["recurring_findings"] = recurring_findings(task, review_id, text, config)
     model = review["attempts"][-1] if review["attempts"] else {}
     task.event("review.completed", job=review_id, target=target, round=review.get("round") or 1,
                provider=model.get("harness"), model=model.get("model"), effort=model.get("effort"), verdict=verdict)
